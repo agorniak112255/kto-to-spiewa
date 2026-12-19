@@ -113,14 +113,14 @@ async function graj(u, start, sek) {
   await ladujYT();
   if (moj !== krok) return 'anulowane';
   return new Promise((ok, zle) => {
-    const poczatek = Date.now(); let t0 = poczatek, od = null, zegar, pikniecia = 1;
+    let t0 = Date.now(), od = null, zegar, pikniecia = 1;
     const koniec = (f, x) => { clearInterval(zegar); f(x); };
     odtw = zrobOdtw(u.id, start, e => koniec(zle, [100, 101, 150].includes(e.data) ? 'film' : `kod ${e.data}`));
     zegar = setInterval(() => {
       if (moj !== krok) return koniec(ok, 'anulowane');
       // Reklama to nie awaria: czekamy na utwór, bo ponowienie włączyłoby następną reklamę. (reklama() zna tylko odtwarzacz ze strony)
-      const reklama = od === null && Date.now() - poczatek < 180000 && odtw?.reklama?.();
-      if (reklama) { t0 = Date.now(); pikniecia = 1; const s = $('#stan'); if (s) s.textContent = 'Leci reklama YouTube. Muzyka ruszy zaraz po niej.'; }
+      const reklama = odtw?.reklama?.();
+      if (reklama && od === null) { t0 = Date.now(); pikniecia = 1; const s = $('#stan'); if (s) s.textContent = 'Leci reklama YouTube. Muzyka ruszy zaraz po niej.'; }
       // przy telefonie ekranem do dołu słychać, że gra nadal czeka na YouTube
       if (od === null && sek !== null && Date.now() - t0 > pikniecia * 5000) { pikniecia++; pip(440, .08); }
       let t = 0, stan = -1; try { t = odtw.getCurrentTime() || 0; stan = odtw.getPlayerState(); } catch {}
@@ -128,7 +128,7 @@ async function graj(u, start, sek) {
         if (stan === 1 && t >= start) { od = t; const s = $('#stan'); if (s) s.textContent = 'Gra! Słuchajcie.'; if (sek === null) koniec(ok, 'gra'); else ruszylo(); }
         else if (Date.now() - t0 > 45000) koniec(zle, 'brak odpowiedzi');
         else if (Date.now() - t0 > 6000) { const s = $('#stan'); if (s) s.textContent = WEB ? 'Czekam na YouTube. Jeśli nic nie gra, dotknij odtwarzacza.' : 'Czekam na YouTube. Może lecieć reklama.'; }
-      } else if (t >= od + sek || stan === 0) koniec(ok, 'koniec');
+      } else if (!reklama && (t >= od + sek || stan === 0)) koniec(ok, 'koniec');
     }, 80);
   });
 }

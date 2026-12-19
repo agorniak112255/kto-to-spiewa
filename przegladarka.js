@@ -1,12 +1,12 @@
 'use strict';
 // Dodatek do gry w przeglądarce (iPhone, Android bez aplikacji). Wczytywany po gra.js; w aplikacji na Androida go nie ma.
-const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 || location.search === '?iphone';
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 || /[?&]iphone\b/.test(location.search);
 
 // ---------- jeden stały odtwarzacz ----------
 // iPhone pozwala włączać muzykę z programu tylko temu odtwarzaczowi, którego ktoś raz dotknął. Dlatego nie tworzymy nowego co rundę,
 // tylko wkładamy kolejne utwory do tego samego i kładziemy go nad miejscem #ekran.
 let pudlo = null, staly = null, gotowyStaly = null, biezacy = null, odblokowany = !IPHONE, zgodaCzujnika = null;
-let wstepne = null;   // następny utwór, wczytywany już przy odpowiedzi
+let wstepne = null;   // utwór wczytywany w tle: pierwszy od startu gry, następne już przy odpowiedzi
 let wczytany = null;   // utwór, który już raz ruszył (po reklamie) i czeka zatrzymany
 function ulozPudlo() {
   if (!pudlo) return;
@@ -16,10 +16,10 @@ function ulozPudlo() {
 const usunStaly = () => { pudlo?.remove(); pudlo = staly = gotowyStaly = wczytany = null; };
 setInterval(() => { if (biezacy) ulozPudlo(); }, 150); addEventListener('resize', ulozPudlo);
 
-const przerwijWstepne = () => { if (wstepne) { clearInterval(wstepne.zegar); wstepne = null; $('#nastepny')?.remove(); } };
+const przerwijWstepne = () => { if (wstepne) { clearInterval(wstepne.zegar); wstepne = null; schowajReklame(); } };
 zrobOdtw = (id, start, blad) => {
   if (wstepne?.id === id && biezacy === wstepne.o) {   // ten utwór już się wczytuje: przejmujemy go razem z trwającą reklamą
-    const w = wstepne; przerwijWstepne(); Object.assign(w.o, {blad, start, przejety:true}); ulozPudlo(); return w.uchwyt;
+    const w = wstepne; przerwijWstepne(); Object.assign(w.o, {blad, start, przejety:true}); ulozPudlo(); staly?.playVideo?.(); return w.uchwyt;
   }
   przerwijWstepne();
   const o = biezacy = {id, start, blad, od:Date.now(), swiezy:false, ruszyl:false};
@@ -45,7 +45,7 @@ zrobOdtw = (id, start, blad) => {
       const s = biezacy === o && o.swiezy && staly?.getPlayerState ? staly.getPlayerState() : -1;
       if (s === 1 && !o.ruszyl) {
         if (Math.abs(czas() - o.start) > 5) { if (o.przejety) { o.przejety = false; staly.seekTo(o.start, true); } return -1; }
-        o.ruszyl = true;
+        o.ruszyl = true; wczytany = id;   // kolejny fragment tego utworu nie wymaga nowej reklamy
       }
       return s;
     },
@@ -93,8 +93,9 @@ przedGra = dalej => {
     zgodaCzujnika = w === 'granted';
     if (moj === krok) b.outerHTML = `<p role="status"><b>${zgodaCzujnika ? 'Czujnik działa.' : `Bez czujnika też zagracie: muzyka ruszy po ${ODLICZANIE} sekundach.`}</b></p>`;
   });
+  const pierwszy = () => wczytajWTle(() => gra.u || gra.kolejka[0]);   // pierwszy utwór (i jego reklama) rusza, zanim ktoś dotknie „Gramy”
   klik('#gramy', () => dalej()); sprawdz();
-  if (!odblokowany) probaDzwieku(moj, () => { odblokowany = true; sprawdz(); });
+  if (!odblokowany) probaDzwieku(moj, () => { odblokowany = true; sprawdz(); pierwszy(); }); else pierwszy();
 };
 /** Pokazuje utwór spoza tej gry i czeka, aż ktoś go dotknie i muzyka naprawdę ruszy. */
 async function probaDzwieku(moj, gotowe, proba = 1) {
@@ -145,30 +146,44 @@ przygotujUtwor = (dalej, proba = 1) => {
   return true;
 };
 
-// ---------- następny utwór już przy odpowiedzi ----------
-// Reklama leci wtedy, gdy wszyscy omawiają wynik. „Posłuchaj od początku” przerywa to wczytywanie, bo odtwarzacz jest jeden.
-const podepnijSluchajZwykle = podepnijSluchaj;
-podepnijSluchaj = () => { podepnijSluchajZwykle(); wczytajNastepny(); };
-function wczytajNastepny(proba = 1) {
-  const ta = gra, u = gra.nr < gra.rundy && gra.kolejka[0];
-  if (!u || !staly?.loadVideoById || wczytany === u.id) return;
-  const uchwyt = zrobOdtw(u.id, 20, e => {
+// ---------- wczytywanie w tle ----------
+// Pierwszy utwór wczytuje się od startu gry, a następne już przy odpowiedzi, więc reklama leci, gdy i tak wszyscy rozmawiają.
+// „Posłuchaj od początku” przerywa to wczytywanie, bo odtwarzacz jest jeden.
+const podepnijSluchajZwykle = podepnijSluchaj, ekranGotowiZwykly = ekranGotowi;
+podepnijSluchaj = () => { podepnijSluchajZwykle(); if (gra.nr < gra.rundy) wczytajWTle(() => gra.kolejka[0]); };
+ekranGotowi = (...a) => { ekranGotowiZwykly(...a); wczytajWTle(() => gra.u); };
+/** Gdy ekran się przesuwa, przez chwilę nie przyjmuje dotknięć, żeby nikt nie trafił w zły przycisk. */
+function bezDotyku() { const m = $('#m'); m.style.pointerEvents = 'none'; setTimeout(() => { m.style.pointerEvents = ''; }, 600); }
+function pokazReklame() {
+  const b = [...document.querySelectorAll('#m .glowny')].at(-1); if (!b || $('#nastepny')) return;
+  $('#m').classList.add('zreklama');
+  b.insertAdjacentHTML('afterend', '<section id="nastepny"><p class="cichy">Reklama. Gdy się da, dotknij „Pomiń”.</p><div id="ekran"></div></section>');
+  ulozPudlo(); bezDotyku(); $('#nastepny').scrollIntoView({block:'end'});
+}
+function schowajReklame() { $('#m').classList.remove('zreklama'); if ($('#nastepny')) { $('#nastepny').remove(); ulozPudlo(); bezDotyku(); } }
+async function wczytajWTle(ktory, proba = 1) {
+  const ta = gra;
+  try { await ladujYT(); } catch { return; }   // bez internetu odezwie się dopiero zwykłe wczytywanie w rundzie
+  const u = gra === ta && ta && ktory();
+  if (!u || odtw || wczytany === u.id || wstepne?.id === u.id) return;
+  const uchwyt = zrobOdtw(u.id, u === gra.u ? gra.start : 20, e => {
     if (wstepne?.o !== o) return;
     przerwijWstepne(); uchwyt.destroy();
-    if (gra !== ta || gra.kolejka[0] !== u || ![100, 101, 150].includes(e.data)) return;   // przy innym błędzie spróbuje zwykłe wczytywanie w rundzie
-    pamiec.set('zepsute', [...pamiec.get('zepsute', []), u.id]); gra.kolejka.shift();
-    const i = gra.kolejka.findIndex((x, k) => k >= gra.rundy - gra.nr - 1 && !x.pl === !u.pl);   // zapasowy z tej samej puli
-    gra.kolejka.unshift(...gra.kolejka.splice(Math.max(i, 0), 1));
-    if (proba < 5) wczytajNastepny(proba + 1);
+    if (gra !== ta || ![100, 101, 150].includes(e.data)) return;   // przy innym błędzie spróbuje zwykłe wczytywanie w rundzie
+    pamiec.set('zepsute', [...pamiec.get('zepsute', []), u.id]);
+    if (gra.u === u) { if (!gra.kolejka.length) return; zastap(); zapisz(); }
+    else if (gra.kolejka[0] === u) {
+      gra.kolejka.shift();
+      const i = gra.kolejka.findIndex((x, k) => k >= gra.rundy - gra.nr - 1 && !x.pl === !u.pl);   // zapasowy z tej samej puli
+      gra.kolejka.unshift(...gra.kolejka.splice(Math.max(i, 0), 1));
+    } else return;
+    if (proba < 5) wczytajWTle(ktory, proba + 1);
   }), o = biezacy;
   wstepne = {id:u.id, o, uchwyt, zegar:setInterval(() => {
     if (gra !== ta) { przerwijWstepne(); return uchwyt.destroy(); }
-    if (staly.getPlayerState() === 1 && o.swiezy && $('#nastepny')) { $('#nastepny').remove(); ulozPudlo(); }   // rusza utwór: chowamy go, zanim widać tytuł
+    if (staly?.getPlayerState?.() === 1 && o.swiezy) schowajReklame();   // rusza utwór: chowamy go, zanim widać tytuł
     if (uchwyt.getPlayerState() === 1) { przerwijWstepne(); uchwyt.destroy(); wczytany = u.id; }
-    else if (uchwyt.reklama() && !$('#nastepny')) {
-      [...document.querySelectorAll('#m .glowny')].at(-1)?.insertAdjacentHTML('afterend', '<section id="nastepny"><p class="cichy" style="margin-bottom:9px">Leci reklama przed następnym utworem. Gdy pojawi się przycisk „Pomiń”, dotknij go.</p><div id="ekran"></div></section>');
-      ulozPudlo();
-    }
+    else if (uchwyt.reklama()) pokazReklame();
   }, 80)};
 }
 const poprawWynikZwykle = poprawWynik;
