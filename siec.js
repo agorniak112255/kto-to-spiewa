@@ -2,6 +2,7 @@
 // Telefony jako przyciski: rozmowa z częścią Androidową (serwer w sieci domowej) i z telefonami graczy.
 let port = null, adresGry = null, bladSieci = false, kodQr = '', onZnalezione = null;
 const piloty = new Map();   // id połączenia → {n: imię, k: klucz telefonu}
+let zegar = -Infinity;       // o ile zegar telefonu (w.t) wyprzedza performance.now()
 const OKNO = 250;           // tyle ms po pierwszym naciśnięciu czekamy na wcześniejsze, które szły wolniejszym Wi-Fi
 const tenSam = (a, b) => a.trim().toLocaleLowerCase('pl') === b.trim().toLocaleLowerCase('pl');
 
@@ -19,7 +20,7 @@ function zAplikacji(w) {
   if (w.co === 'serwer') { if (adresGry !== w.adres || bladSieci !== !!w.blad) { adresGry = w.adres; kodQr = w.qr ?? ''; bladSieci = !!w.blad; odswiezSiec(); } }
   else if (w.co === 'wersja' || w.co === 'pobieram' || w.co === 'pobrano' || w.co === 'instalacja') oAktualizacji(w);
   else if (w.co === 'nie') { if (piloty.delete(w.id)) odswiezSiec(); }
-  else if (w.co === 'msg') { let t; try { t = JSON.parse(w.tekst); } catch { return; } zTelefonu(w.id, t || {}, w.t); }
+  else if (w.co === 'msg') { let t; try { t = JSON.parse(w.tekst); } catch { return; } zegar = Math.max(zegar, w.t - performance.now()); zTelefonu(w.id, t || {}, w.t); }
   else onZnalezione?.(w);
 }
 function zTelefonu(id, w, t) {
@@ -34,17 +35,26 @@ function zTelefonu(id, w, t) {
     if (!jaki) return odmow('W grze jest już 8 graczy.');
     piloty.set(id, {n:jaki, k}); polec({co:'do', id, tekst:JSON.stringify({imie:jaki})}); odswiezSiec();
     if (gra) { const i = gra.gracze.findIndex(g => g.n === jaki); wyslijTyp(i); polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy?.[i] ?? ''})}); }
-  } else if (w.t === 'b' && piloty.has(id)) {
+  } else if (w.t === 'b' && piloty.has(id) && (w.r === undefined || w.r === gra?.nr)) {
     const h = Number.isFinite(w.h) ? Math.min(t, Math.max(t - 1500, w.h)) : t;
     wcisnieto(piloty.get(id).n, h);
   } else if (w.t === 'w' && piloty.has(id) && gra?.e === 'gra' && !gra.hint && w.r === gra.nr) {
     const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
-    if (gra.kol.includes(i) && x) { gra.wpisy[i] = x; polec({co:'do', id, tekst:JSON.stringify({wpis:x})}); poKolejce(); }
+    if (!gra.kol.includes(i) || !x) return;
+    const oceniona = gra.kol.indexOf(i) < gra.odpadlo;   // telefon mógł wysłać ją drugi raz, bo nie dostał potwierdzenia
+    if (!oceniona) gra.wpisy[i] = x;
+    polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy[i]})});
+    if (!oceniona) przejecia() && i === odpowiada() ? osadz() : poKolejce();
+  } else if (w.t === 'h' && piloty.has(id) && moznaPodp() && !gra.zgl && w.r === gra.nr) {
+    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
+    if (i >= 0 && (!gra.kol.length || gra.kol[0] === i)) podpowiedz(`O podpowiedź prosi ${imie(i)}.`);   // kto odpowiada, temu nikt inny nie odbierze 2 pkt
   } else if (w.t === 'o' && piloty.has(id) && gra?.hint && gra.e === 'gra' && w.r === gra.nr && [0, 1, 2, 3].includes(w.i)) {
     const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
     if (i >= 0) ustawTyp(i, w.i, true);
   }
 }
+/** Podpowiedzi można włączyć wtedy, gdy ma ten przycisk także prowadzący: po fragmencie, przed odpowiedzią. */
+const moznaPodp = () => gra?.e === 'gra' && !gra.hint && !!$('#hint');
 /** Mówi telefonowi gracza, która odpowiedź jest u niego zapisana (także gdy wpisał ją prowadzący). */
 function wyslijTyp(i) {
   const n = gra.gracze[i]?.n;
@@ -65,24 +75,27 @@ function wcisnieto(n, h) {
   if (!gra || gra.tryb !== 'kto' || !gra.akt || gra.hint) return;   // po podpowiedziach każdy wybiera odpowiedź
   const i = gra.gracze.findIndex(g => g.n === n);
   if (i < 0 || gra.kol.includes(i)) return;
-  if (gra.kol.length) { gra.kol.push(i); return gra.e === 'gra' && poKolejce(); }
+  if (odpowiada() !== undefined) { gra.kol.push(i); return gra.e === 'gra' && poKolejce(); }
   gra.zgl ??= [];
   if (gra.zgl.some(z => z.i === i)) return;
   if (gra.zgl.push({i, h}) > 1) return;
-  zamknijOdtw(); pip(990, .12); setTimeout(() => pip(1320, .22), 110);
+  zamknijOdtw(); setTimeout(() => pip(990, .12), 40); setTimeout(() => pip(1320, .22), 150);   // dźwięk po zniknięciu obrazu: pierwszy potrafi chwilę ruszać
   const ta = gra, u = gra.u;
   setTimeout(() => {
     if (gra !== ta || gra.u !== u || !gra.akt) return;
-    gra.kol = gra.zgl.sort((a, b) => a.h - b.h).map(z => z.i); gra.zgl = null; ekranZgaduj();
+    gra.kol.push(...gra.zgl.sort((a, b) => a.h - b.h).map(z => z.i)); gra.zgl = null; gra.okno = null; ekranZgaduj(); if (gra.odpadlo) bezDotyku();
   }, OKNO);
 }
+/** Prowadzący obrócił telefon w trakcie muzyki. Ruch zaczął się ok. 0,1 s przed tym, jak czujnik go rozpoznał, a gra woła to 0,05 s później. */
+function zglosProwadzacego() { gra.obrot = true; wcisnieto(gra.gracze[prowadzacy()].n, performance.now() + zegar - 150); }
 function poKolejce() { if ($('#kolejka')) $('#kolejka').innerHTML = opisKolejki(); nadaj(); }
 
 /** Wysyła stan gry do wszystkich telefonów-przycisków. */
 function nadaj(koniec) {
   if (!port || ust.tryb !== 'kto') return;
-  const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.map(i => g.gracze[i].n) : [],
-    podp:g?.hint && g.e === 'gra' ? g.hint : undefined, odp:g?.e === 'odp' ? [g.u.wykonawca, `${g.u.tytul}, ${g.u.rok}`] : undefined,
+  const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.slice(g.odpadlo).map(i => g.gracze[i].n) : [],
+    prz:g?.e === 'gra' && przejecia() ? {out:g.kol.slice(0, g.odpadlo).map(i => g.gracze[i].n), ms:g.okno ? Math.max(0, g.okno - performance.now()) : 0} : undefined,
+    podp:g?.hint && g.e === 'gra' ? g.hint : undefined, mozna:moznaPodp() || undefined, odp:g?.e === 'odp' ? [g.u.wykonawca, `${g.u.tytul}, ${g.u.rok}`] : undefined,
     traf:g?.e !== 'odp' ? undefined : g.hint ? Object.keys(g.typy).map(i => [g.gracze[i].n, g.hint[g.typy[i].o] === g.u.wykonawca])
       : Object.keys(g.wpisy).map(i => [g.gracze[i].n, g.kto === +i || (g.trafni.includes(+i) ? 'pozno' : false)]),
     w:g ? g.gracze.map(x => [x.n, x.p]) : ust.gracze.filter(x => x.trim()).map(x => [x, 0])};
@@ -159,7 +172,7 @@ function ekranPomoc(powrot = ekranStart) {
     <section class="pomoc"><h2>3. Pozostałe telefony</h2>
       <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
       <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
-    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i kładzie telefon ekranem do dołu. Kto wie, naciska <b>„WIEM!”</b>. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. Po podpowiedziach każdy wybiera odpowiedź u siebie.</p></section>
+    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. Gdy nikt nie wie, każdy może w swoim telefonie poprosić o <b>4 wykonawców do wyboru</b>. Wtedy dobra odpowiedź daje 1 punkt.</p><p>W „Zasadach” możecie włączyć <b>przejęcie pytania</b>: gdy ktoś odpowie źle, pozostali mają 5 sekund, żeby się zgłosić.</p></section>
     <section class="pomoc"><h2>Telefon nie widzi gry?</h2><ul>
       <li>Sprawdź, czy oba telefony są w tej samej sieci.</li><li>Zeskanuj kod QR albo przepisz kod gry z telefonu prowadzącego.</li><li>Wyłącz VPN, jeśli go używasz.</li><li>Na telefonie prowadzącym gra musi być otwarta.</li></ul></section>
     <button class="glowny" id="rozumiem">Rozumiem</button>`);

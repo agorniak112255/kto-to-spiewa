@@ -152,8 +152,6 @@ przygotujUtwor = (dalej, proba = 1) => {
 const podepnijSluchajZwykle = podepnijSluchaj, ekranGotowiZwykly = ekranGotowi;
 podepnijSluchaj = () => { podepnijSluchajZwykle(); if (gra.nr < gra.rundy) wczytajWTle(() => gra.kolejka[0]); };
 ekranGotowi = (...a) => { ekranGotowiZwykly(...a); wczytajWTle(() => gra.u); };
-/** Gdy ekran się przesuwa, przez chwilę nie przyjmuje dotknięć, żeby nikt nie trafił w zły przycisk. */
-function bezDotyku() { const m = $('#m'); m.style.pointerEvents = 'none'; setTimeout(() => { m.style.pointerEvents = ''; }, 600); }
 function pokazReklame() {
   const b = [...document.querySelectorAll('#m .glowny')].at(-1); if (!b || $('#nastepny')) return;
   $('#m').classList.add('zreklama');
@@ -194,7 +192,7 @@ ekranPomoc = (powrot = ekranStart) => {
   pokaz(`<div class="pasek"><b>Jak grać wspólnie?</b><button id="zpomocy">Wróć</button></div>
     <p>Ten telefon prowadzi grę i puszcza muzykę. Pozostali słuchają i zgłaszają się na głos.</p>
     <section class="pomoc"><h2>1. Przygotujcie grę</h2><p>Wybierz muzykę i wpisz graczy, a potem dotknij <b>„Zaczynamy”</b>. ${IPHONE ? 'Za pierwszym razem iPhone poprosi o zgodę na czujnik i o dotknięcie odtwarzacza.' : ''}</p></section>
-    <section class="pomoc"><h2>2. Gracie</h2><p>Najpierw może polecieć reklama YouTube: pomiń ją, gdy się da. Potem połóż telefon ekranem do dołu, a muzyka ruszy sama. Gdy ktoś się zgłosi albo fragment się skończy, podnieś telefon i wpisz odpowiedź.</p></section>
+    <section class="pomoc"><h2>2. Gracie</h2><p>Najpierw może polecieć reklama YouTube: pomiń ją, gdy się da. Potem połóż telefon ekranem do dołu, a muzyka ruszy sama. Gdy ktoś się zgłosi albo fragment się skończy, podnieś telefon i wpisz odpowiedź.</p><p>W „Zasadach” możecie włączyć <b>przejęcie pytania</b>: gdy ktoś odpowie źle, pozostali mają 5 sekund, żeby się zgłosić. Dotknij imienia osoby, która zawołała pierwsza.</p></section>
     <section class="pomoc"><h2>3. Dodaj ikonę</h2><p>${IPHONE ? 'W Safari dotknij <b>„Udostępnij”</b>, a potem <b>„Do ekranu początkowego”</b>.' : 'W menu przeglądarki wybierz dodanie do ekranu głównego.'} Gra będzie się otwierać jak aplikacja.</p></section>
     <section class="pomoc"><h2>Nie słychać muzyki?</h2><ul><li>Pogłośnij telefon i wyłącz tryb cichy.</li><li>Dotknij odtwarzacza na ekranie.</li><li>Sprawdź internet.</li></ul></section>
     <section class="pomoc"><h2>Przyciski „WIEM!” w telefonach</h2><p>Działają, gdy grę prowadzi aplikacja na telefonie z Androidem. iPhone dołącza wtedy, skanując aparatem jej kod QR.</p></section>
