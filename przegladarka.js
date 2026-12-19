@@ -1,0 +1,106 @@
+'use strict';
+// Dodatek do gry w przeglądarce (iPhone, Android bez aplikacji). Wczytywany po gra.js; w aplikacji na Androida go nie ma.
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 || location.search === '?iphone';
+
+// ---------- jeden stały odtwarzacz ----------
+// iPhone pozwala włączać muzykę z programu tylko temu odtwarzaczowi, którego ktoś raz dotknął. Dlatego nie tworzymy nowego co rundę,
+// tylko wkładamy kolejne utwory do tego samego i kładziemy go nad miejscem #ekran.
+let pudlo = null, staly = null, gotowyStaly = null, biezacy = null, odblokowany = !IPHONE, zgodaCzujnika = null;
+function ulozPudlo() {
+  if (!pudlo) return;
+  const e = biezacy && $('#ekran'), r = e?.getBoundingClientRect();
+  pudlo.style.cssText = r ? `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;background:#000` : 'position:absolute;left:-9999px;top:0;width:320px;height:200px';
+}
+setInterval(() => { if (biezacy) ulozPudlo(); }, 150); addEventListener('resize', ulozPudlo);
+
+zrobOdtw = (id, start, blad) => {
+  const o = biezacy = {id, start, blad, od:Date.now(), swiezy:false, ruszyl:false};
+  if (!gotowyStaly) {
+    pudlo = document.createElement('div'); const d = document.createElement('div'); pudlo.append(d); document.body.append(pudlo);
+    gotowyStaly = new Promise(ok => {
+      staly = new YT.Player(d, {width:'100%', height:'100%', videoId:id, playerVars:{autoplay:1, start, playsinline:1, rel:0, hl:'pl'}, events:{
+        onReady: ok, onError: e => biezacy?.blad(e),
+        onStateChange: e => { if (biezacy && (e.data !== 1 || Date.now() - biezacy.od > 300)) biezacy.swiezy = true; }}});
+    });
+    gotowyStaly.then(() => biezacy === o ? staly.playVideo() : biezacy || staly.pauseVideo());
+  } else gotowyStaly.then(() => { if (biezacy === o) staly.loadVideoById({videoId:id, startSeconds:start}); });
+  ulozPudlo();
+  const czas = () => staly.getCurrentTime?.() || 0;
+  return {
+    getCurrentTime: czas,
+    // Tuż po zmianie utworu odtwarzacz podaje jeszcze stan i czas poprzedniego.
+    getPlayerState() {
+      const s = biezacy === o && o.swiezy ? staly.getPlayerState() : -1;
+      if (s === 1 && !o.ruszyl) { if (Math.abs(czas() - start) > 5) return -1; o.ruszyl = true; }
+      return s;
+    },
+    destroy() {
+      if (biezacy !== o) return;
+      biezacy = null; ulozPudlo();
+      if (staly.pauseVideo) staly.pauseVideo(); else if (Date.now() - o.od > 40000) { pudlo.remove(); pudlo = staly = gotowyStaly = null; }   // nigdy się nie wczytał
+    },
+  };
+};
+
+// ---------- położenie telefonu, dźwięk, ekran ----------
+addEventListener('deviceorientation', e => {
+  if (e.beta === null || e.gamma === null) return;
+  const z = Math.cos(e.beta * Math.PI / 180) * Math.cos(e.gamma * Math.PI / 180);   // 1 = ekranem do góry, -1 = ekranem do dołu
+  const v = z < -.85 ? true : z > -.6 ? false : lezy ?? false;
+  if (v !== lezy) polozenie(v);
+});
+addEventListener('click', () => {
+  try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+}, true);
+let czuwanie = null;   // ekran nie gaśnie w trakcie gry
+async function nieGas() { try { if (gra && !document.hidden && (!czuwanie || czuwanie.released)) czuwanie = await navigator.wakeLock?.request('screen'); } catch {} }
+addEventListener('visibilitychange', nieGas, true);
+
+// ---------- przygotowanie przed pierwszą rundą ----------
+przedGra = dalej => {
+  nieGas();
+  const czujnik = ust.ukryj && zgodaCzujnika === null && typeof window.DeviceOrientationEvent?.requestPermission === 'function';
+  if (odblokowany && !czujnik) return dalej();
+  pokaz(`<h2>Przygotuj telefon</h2>
+    ${czujnik ? '<section><h3>Czujnik położenia</h3><p>Dzięki niemu muzyka rusza dopiero, gdy telefon leży ekranem do dołu.</p><button id="czujnik" style="margin-top:9px">Włącz czujnik</button></section>' : ''}
+    ${odblokowany ? '' : '<section><h3>Dźwięk</h3><p id="proba">Dotknij odtwarzacza, żeby ruszył. iPhone pozwala włączyć muzykę dopiero po takim dotknięciu. To tylko próba, ten utwór nie wypadnie w grze.</p><div id="ekran" style="margin-top:9px"></div><p id="stan" class="cichy"></p></section>'}
+    <p class="info">Wyłącz tryb cichy i pogłośnij telefon, żeby było słychać także sygnały gry.</p>
+    <div class="dol"><button class="glowny" id="gramy">Gramy</button></div>`);
+  const moj = krok, sprawdz = () => { $('#gramy').disabled = !odblokowany; };
+  klik('#czujnik', async b => {
+    let w; try { w = await DeviceOrientationEvent.requestPermission(); } catch { w = 'denied'; }
+    zgodaCzujnika = w === 'granted';
+    if (moj === krok) b.outerHTML = `<p role="status"><b>${zgodaCzujnika ? 'Czujnik działa.' : `Bez czujnika też zagracie: muzyka ruszy po ${ODLICZANIE} sekundach.`}</b></p>`;
+  });
+  klik('#gramy', () => dalej()); sprawdz();
+  if (!odblokowany) probaDzwieku(moj, () => { odblokowany = true; sprawdz(); });
+};
+/** Pokazuje utwór spoza tej gry i czeka, aż ktoś go dotknie i muzyka naprawdę ruszy. */
+async function probaDzwieku(moj, gotowe, proba = 1) {
+  const wGrze = new Set([gra.u, ...gra.kolejka.slice(0, gra.rundy + 10)]), wyk = new Set([...wGrze].map(u => u?.wykonawca));
+  const u = tasuj(UTWORY.filter(u => u.poziom === 1 && !wyk.has(u.wykonawca)))[0];
+  try { await ladujYT(); } catch { if (moj === krok) $('#stan').textContent = 'Nie mogę połączyć się z YouTube. Sprawdź internet i otwórz stronę ponownie.'; return; }
+  if (moj !== krok) return;
+  let t = null;
+  odtw = zrobOdtw(u.id, 20, () => { clearInterval(zegar); if (moj === krok && proba < 5) { zamknijOdtw(); probaDzwieku(moj, gotowe, proba + 1); } });
+  const zegar = setInterval(() => {
+    if (moj !== krok) return clearInterval(zegar);
+    if (odtw.getPlayerState() !== 1) return;
+    t ??= odtw.getCurrentTime();
+    if (odtw.getCurrentTime() < t + 1.5) return;
+    clearInterval(zegar); zamknijOdtw(); $('#ekran').remove(); $('#proba').innerHTML = '<b>Dźwięk działa.</b>'; gotowe();
+  }, 200);
+}
+
+// ---------- pomoc ----------
+ekranPomoc = (powrot = ekranStart) => {
+  pokaz(`<div class="pasek"><b>Jak grać wspólnie?</b><button id="zpomocy">Wróć</button></div>
+    <p>Ten telefon prowadzi grę i puszcza muzykę. Pozostali słuchają i zgłaszają się na głos.</p>
+    <section class="pomoc"><h2>1. Przygotujcie grę</h2><p>Wybierz muzykę i wpisz graczy, a potem dotknij <b>„Zaczynamy”</b>. ${IPHONE ? 'Za pierwszym razem iPhone poprosi o zgodę na czujnik i o dotknięcie odtwarzacza.' : ''}</p></section>
+    <section class="pomoc"><h2>2. Gracie</h2><p>Połóż telefon ekranem do dołu. Muzyka ruszy sama. Gdy ktoś się zgłosi albo fragment się skończy, podnieś telefon i wpisz odpowiedź.</p></section>
+    <section class="pomoc"><h2>3. Dodaj ikonę</h2><p>${IPHONE ? 'W Safari dotknij <b>„Udostępnij”</b>, a potem <b>„Do ekranu początkowego”</b>.' : 'W menu przeglądarki wybierz dodanie do ekranu głównego.'} Gra będzie się otwierać jak aplikacja.</p></section>
+    <section class="pomoc"><h2>Nie słychać muzyki?</h2><ul><li>Pogłośnij telefon i wyłącz tryb cichy.</li><li>Dotknij odtwarzacza na ekranie.</li><li>Sprawdź internet.</li></ul></section>
+    <section class="pomoc"><h2>Przyciski „WIEM!” w telefonach</h2><p>Działają, gdy grę prowadzi aplikacja na telefonie z Androidem. iPhone dołącza wtedy, skanując aparatem jej kod QR.</p></section>
+    <button class="glowny" id="rozumiem">Rozumiem</button>`);
+  klik('#zpomocy, #rozumiem', () => powrot());
+};

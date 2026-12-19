@@ -1,0 +1,202 @@
+'use strict';
+// Telefony jako przyciski: rozmowa z częścią Androidową (serwer w sieci domowej) i z telefonami graczy.
+let port = null, adresGry = null, bladSieci = false, kodQr = '', onZnalezione = null;
+const piloty = new Map();   // id połączenia → {n: imię, k: klucz telefonu}
+const OKNO = 250;           // tyle ms po pierwszym naciśnięciu czekamy na wcześniejsze, które szły wolniejszym Wi-Fi
+const tenSam = (a, b) => a.trim().toLocaleLowerCase('pl') === b.trim().toLocaleLowerCase('pl');
+
+window.addEventListener('message', e => {
+  if (e.data !== 'siec' || e.origin !== '' || !e.ports[0]) return;   // tylko od aplikacji, nie z ramki YouTube
+  port = e.ports[0]; port.onmessage = m => zAplikacji(JSON.parse(m.data));
+  if (!gra) ekranStart();
+  if (!aktual.stan) sprawdzWersje(false);   // raz po włączeniu gry
+});
+const polec = o => port?.postMessage(JSON.stringify(o));
+const serwer = wl => { if (!wl) { piloty.clear(); adresGry = null; } polec({co:'serwer', wl}); };
+const maTelefon = n => [...piloty.values()].some(p => tenSam(p.n, n));
+
+function zAplikacji(w) {
+  if (w.co === 'serwer') { if (adresGry !== w.adres || bladSieci !== !!w.blad) { adresGry = w.adres; kodQr = w.qr ?? ''; bladSieci = !!w.blad; odswiezSiec(); } }
+  else if (w.co === 'wersja' || w.co === 'pobieram' || w.co === 'pobrano' || w.co === 'instalacja') oAktualizacji(w);
+  else if (w.co === 'nie') { if (piloty.delete(w.id)) odswiezSiec(); }
+  else if (w.co === 'msg') { let t; try { t = JSON.parse(w.tekst); } catch { return; } zTelefonu(w.id, t || {}, w.t); }
+  else onZnalezione?.(w);
+}
+function zTelefonu(id, w, t) {
+  if (w.t === 'czesc') {
+    const n = String(w.n ?? '').trim().slice(0, 16), k = String(w.k ?? '');
+    const odmow = blad => polec({co:'do', id, tekst:JSON.stringify({blad})});
+    if (!n) return odmow('Wpisz imię.');
+    const inny = [...piloty].find(([i, p]) => i !== id && tenSam(p.n, n));
+    if (inny && inny[1].k !== k) return odmow('To imię ma już inny telefon. Wpisz inne.');
+    if (inny) { piloty.delete(inny[0]); polec({co:'rozlacz', id:inny[0]}); }   // ten sam telefon łączy się ponownie
+    const jaki = dopiszGracza(n);
+    if (!jaki) return odmow('W grze jest już 8 graczy.');
+    piloty.set(id, {n:jaki, k}); polec({co:'do', id, tekst:JSON.stringify({imie:jaki})}); odswiezSiec();
+    if (gra) { const i = gra.gracze.findIndex(g => g.n === jaki); wyslijTyp(i); polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy?.[i] ?? ''})}); }
+  } else if (w.t === 'b' && piloty.has(id)) {
+    const h = Number.isFinite(w.h) ? Math.min(t, Math.max(t - 1500, w.h)) : t;
+    wcisnieto(piloty.get(id).n, h);
+  } else if (w.t === 'w' && piloty.has(id) && gra?.e === 'gra' && !gra.hint && w.r === gra.nr) {
+    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
+    if (gra.kol.includes(i) && x) { gra.wpisy[i] = x; polec({co:'do', id, tekst:JSON.stringify({wpis:x})}); poKolejce(); }
+  } else if (w.t === 'o' && piloty.has(id) && gra?.hint && gra.e === 'gra' && w.r === gra.nr && [0, 1, 2, 3].includes(w.i)) {
+    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
+    if (i >= 0) ustawTyp(i, w.i, true);
+  }
+}
+/** Mówi telefonowi gracza, która odpowiedź jest u niego zapisana (także gdy wpisał ją prowadzący). */
+function wyslijTyp(i) {
+  const n = gra.gracze[i]?.n;
+  for (const [id, p] of piloty) if (p.n === n) polec({co:'do', id, tekst:JSON.stringify({typ:gra.typy[i]?.o ?? null})});
+}
+/** Dodaje gracza (albo znajduje istniejącego o tym imieniu) i zwraca jego imię; null = brak miejsca. */
+function dopiszGracza(n) {
+  const jest = gra ? gra.gracze.find(g => tenSam(g.n, n))?.n : ust.gracze.find(g => tenSam(g, n));
+  if (jest) return jest;
+  if (gra) { if (gra.gracze.length >= 8) return null; gra.gracze.push({n, p:0}); }
+  const pusty = ust.gracze.findIndex((g, i) => !g.trim() && i !== ust.obs);   // miejsce obsługującego zostaje jego
+  if (pusty >= 0) ust.gracze[pusty] = n; else if (ust.gracze.length < 8) ust.gracze.push(n); else if (!gra) return null;
+  pamiec.set('ust2', ust); return n;
+}
+
+/** Naciśnięcie przycisku. Pierwsze od razu ucisza muzykę, a o kolejności decyduje chwila naciśnięcia. */
+function wcisnieto(n, h) {
+  if (!gra || gra.tryb !== 'kto' || !gra.akt || gra.hint) return;   // po podpowiedziach każdy wybiera odpowiedź
+  const i = gra.gracze.findIndex(g => g.n === n);
+  if (i < 0 || gra.kol.includes(i)) return;
+  if (gra.kol.length) { gra.kol.push(i); return gra.e === 'gra' && poKolejce(); }
+  gra.zgl ??= [];
+  if (gra.zgl.some(z => z.i === i)) return;
+  if (gra.zgl.push({i, h}) > 1) return;
+  zamknijOdtw(); pip(990, .12); setTimeout(() => pip(1320, .22), 110);
+  const ta = gra, u = gra.u;
+  setTimeout(() => {
+    if (gra !== ta || gra.u !== u || !gra.akt) return;
+    gra.kol = gra.zgl.sort((a, b) => a.h - b.h).map(z => z.i); gra.zgl = null; ekranZgaduj();
+  }, OKNO);
+}
+function poKolejce() { if ($('#kolejka')) $('#kolejka').innerHTML = opisKolejki(); nadaj(); }
+
+/** Wysyła stan gry do wszystkich telefonów-przycisków. */
+function nadaj(koniec) {
+  if (!port || ust.tryb !== 'kto') return;
+  const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.map(i => g.gracze[i].n) : [],
+    podp:g?.hint && g.e === 'gra' ? g.hint : undefined, odp:g?.e === 'odp' ? [g.u.wykonawca, `${g.u.tytul}, ${g.u.rok}`] : undefined,
+    traf:g?.e !== 'odp' ? undefined : g.hint ? Object.keys(g.typy).map(i => [g.gracze[i].n, g.hint[g.typy[i].o] === g.u.wykonawca])
+      : Object.keys(g.wpisy).map(i => [g.gracze[i].n, g.kto === +i || (g.trafni.includes(+i) ? 'pozno' : false)]),
+    w:g ? g.gracze.map(x => [x.n, x.p]) : ust.gracze.filter(x => x.trim()).map(x => [x, 0])};
+  polec({co:'wszyscy', tekst:JSON.stringify(w)});
+}
+function odswiezSiec() {
+  rysujListe(); rysujSiec(); $('#gracze')?.dispatchEvent(new Event('zmiana'));
+  if (gra && $('.wyniki')) $('.wyniki').outerHTML = wyniki();
+  if (!$('#jeszcze')) nadaj();
+}
+// Adres zmienia się po włączeniu Wi-Fi albo hotspotu, więc na ekranie startowym i w ustawieniach sprawdzamy go co kilka sekund.
+setInterval(() => { if (port && !gra && ust.tryb === 'kto' && ($('#lista') || $('#gotowe')) && !document.hidden) polec({co:'serwer', wl:true}); }, 3000);
+/** Kod QR jako obraz; biały margines jest potrzebny, żeby aparat go rozpoznał. */
+function rysujQr(q) {
+  if (!q) return '';
+  const w = q.split('/'), n = w.length, d = w.map((r, y) => [...r].map((c, x) => c === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('');
+  return `<svg class="qr" role="img" aria-label="Kod QR do dołączenia" viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path d="${d}"/></svg>`;
+}
+function rysujSiec() {
+  const e = $('#siec'); if (!e) return;
+  const kod = adresGry ? adresGry.replace(/:.*/, '').split('.').pop() : '';
+  e.innerHTML = adresGry === null ? '<p>Włączam łączenie telefonów…</p>'
+    : bladSieci ? '<p><b>Nie udało się włączyć łączenia telefonów.</b> Zamknij grę całkowicie i otwórz ją ponownie.</p>'
+    : !adresGry ? '<p><b>Brak Wi-Fi.</b> Połącz wszystkie telefony z tą samą siecią albo włącz na tym telefonie hotspot.</p>'
+    : `<p>Wszyscy muszą być w <b>tej samej sieci Wi-Fi</b>.</p>
+      ${rysujQr(kodQr)}
+      <p><b>Z aplikacją:</b> „Dołącz do serwera gry”, potem „Zeskanuj kod QR” albo kod gry: <b class="kod">${kod}</b></p>
+      <p><b>Bez aplikacji, także iPhone:</b> zeskanuj kod aparatem albo wpisz w przeglądarce <b class="adres">http://${adresGry}</b></p>
+      <p class="info" aria-live="polite">${piloty.size ? `Połączone: <b>${[...piloty.values()].map(p => esc(p.n)).join(', ')}</b>` : 'Nikt się jeszcze nie połączył.'}</p>`;
+  e.insertAdjacentHTML('beforeend', '<button class="link" data-pomoc>Jak grać wspólnie?</button>');
+  klik('[data-pomoc]', () => ekranPomoc(() => ekranUst('telefony')));
+}
+
+/** Ten telefon staje się przyciskiem w grze prowadzonej na innym telefonie. */
+function ekranDolacz(info = '') {
+  pokaz(`<div class="pasek"><b>Dołącz do serwera gry</b><button id="wroc">Wróć</button></div>
+    ${info ? `<p class="info">${esc(info)}</p>` : ''}
+    <section><h3>Twoje imię</h3><div class="gracz"><input id="imie" maxlength="16" value="${esc(pamiec.get('imie', ''))}" placeholder="Np. Zosia" autocomplete="off"></div><p id="brak" role="alert" hidden>Najpierw wpisz imię.</p></section>
+    <button class="glowny" id="skanuj">Zeskanuj kod QR</button>
+    <section><h3>Znalezione gry</h3><div class="opcje" id="gry"></div><p class="cichy" id="szuka" aria-live="polite"></p><button id="ponow" style="margin-top:10px" hidden>Szukaj jeszcze raz</button></section>
+    <section><h3>Nie widać gry?</h3><p class="cichy" style="margin-bottom:9px">Przepisz kod z telefonu, który prowadzi grę.</p>
+      <div class="gracz"><input id="kod" inputmode="decimal" maxlength="21" placeholder="Kod gry" aria-label="Kod gry"><button id="zkodu" style="width:auto;padding:0 18px">Dołącz</button></div></section>
+    <button data-pomoc>Jak grać wspólnie?</button>`);
+  klik('[data-pomoc]', () => ekranPomoc(ekranDolacz));
+  const moj = krok, sa = new Set(), gry = $('#gry');
+  let zeSkanu = false;
+  const mamImie = () => { const n = $('#imie').value.trim(); if (!n) { $('#brak').hidden = false; $('#imie').focus(); } else { $('#brak').hidden = true; pamiec.set('imie', n); } return n; };
+  const wejdz = (ip, skan = false) => {
+    const n = mamImie(); if (!n) return;
+    zeSkanu = skan; $('#szuka').textContent = 'Łączę…'; polec({co:'dolacz', ip, imie:n});
+  };
+  const szukaj = () => { sa.clear(); gry.innerHTML = ''; $('#ponow').hidden = true; $('#szuka').textContent = 'Szukam w sieci Wi-Fi…'; polec({co:'szukaj'}); };
+  onZnalezione = w => {
+    if (moj !== krok) return;
+    if (w.co === 'znaleziono' && !sa.has(w.ip)) {
+      sa.add(w.ip); const b = document.createElement('button'); b.textContent = 'Dołącz: ' + w.nazwa; b.onclick = () => wejdz(w.ip); gry.append(b);
+    } else if (w.co === 'koniecSzukania') { $('#ponow').hidden = false; $('#szuka').textContent = sa.size ? '' : 'Nie znalazłem gry. Prowadzący musi wybrać zasady „Kto pierwszy” i być w tej samej sieci Wi-Fi.'; }
+    else if (w.co === 'skan') { if (w.ip) wejdz(w.ip, true); else if (w.blad) $('#szuka').textContent = w.blad; }
+    else if (w.co === 'nieDolaczono') $('#szuka').textContent = zeSkanu ? 'Nie mogę połączyć się z tą grą. Sprawdź, czy oba telefony są w tej samej sieci Wi-Fi.' : 'Pod tym kodem nie ma gry. Sprawdź kod i sieć Wi-Fi.';
+  };
+  klik('#wroc', () => ekranStart()); klik('#ponow', szukaj); klik('#skanuj', () => { if (mamImie()) polec({co:'skanuj'}); }); klik('#zkodu', () => { const k = $('#kod').value.trim(); if (k) wejdz(k); else $('#kod').focus(); });
+  szukaj();
+}
+
+/** Instrukcja łączenia telefonów. */
+function ekranPomoc(powrot = ekranStart) {
+  const ustawienia = (co, n) => port ? `<button data-ust="${co}">${n}</button>` : '';
+  pokaz(`<div class="pasek"><b>Jak grać wspólnie?</b><button id="zpomocy">Wróć</button></div>
+    <p>Jeden telefon prowadzi grę i puszcza muzykę. Pozostałe są przyciskami „WIEM!”.</p>
+    <section class="pomoc"><h2>1. Połączcie telefony</h2>
+      <h3>Macie Wi-Fi</h3><p>Wszystkie telefony łączą się z tą samą siecią. Nie może to być sieć dla gości.</p>${ustawienia('wifi', 'Otwórz ustawienia Wi-Fi')}
+      <h3>Nie macie Wi-Fi</h3><p>Telefon prowadzący wyłącza Wi-Fi, zostawia dane komórkowe i włącza hotspot. Pozostałe łączą się z nim jak z Wi-Fi.</p>${ustawienia('hotspot', 'Otwórz ustawienia hotspotu')}</section>
+    <section class="pomoc"><h2>2. Telefon prowadzący</h2><p>Na ekranie startowym dotknij <b>„Telefony graczy”</b>. Zobaczysz kod QR, kod gry i adres dla pozostałych.</p></section>
+    <section class="pomoc"><h2>3. Pozostałe telefony</h2>
+      <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
+      <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
+    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i kładzie telefon ekranem do dołu. Kto wie, naciska <b>„WIEM!”</b>. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. Po podpowiedziach każdy wybiera odpowiedź u siebie.</p></section>
+    <section class="pomoc"><h2>Telefon nie widzi gry?</h2><ul>
+      <li>Sprawdź, czy oba telefony są w tej samej sieci.</li><li>Zeskanuj kod QR albo przepisz kod gry z telefonu prowadzącego.</li><li>Wyłącz VPN, jeśli go używasz.</li><li>Na telefonie prowadzącym gra musi być otwarta.</li></ul></section>
+    <button class="glowny" id="rozumiem">Rozumiem</button>`);
+  klik('#zpomocy, #rozumiem', () => powrot()); klik('[data-ust]', b => polec({co:'ustawienia', ktore:b.dataset.ust}));
+}
+
+// ---------- aktualizacje ----------
+// stan: sprawdza, aktualna, brak (gra nie zna adresu), blad, nowa, pobiera, gotowa, instaluje; reczne = ktoś dotknął „Sprawdź aktualizacje”
+let aktual = {};
+function sprawdzWersje(reczne) { aktual = {...aktual, stan:'sprawdza', reczne, info:''}; polec({co:'sprawdz'}); rysujAktual(); }
+function oAktualizacji(w) {
+  const a = aktual;
+  if (w.co === 'wersja') {
+    if (['pobiera', 'gotowa', 'instaluje'].includes(a.stan)) return;
+    Object.assign(a, {moja:w.moja, stan:w.brak ? 'brak' : w.blad ? 'blad' : w.nowa ? 'nowa' : 'aktualna', nowa:w.nowa, opis:w.opis, zgoda:w.zgoda, pozniej:false});
+    if (w.moja) { const byla = pamiec.get('wersja', null); if (byla && byla !== w.moja) a.swieza = w.biezacy ?? ''; pamiec.set('wersja', w.moja); }
+  }
+  else if (w.co === 'pobieram') w.blad ? Object.assign(a, {stan:'nowa', info:`Nie udało się pobrać (${w.blad}). Spróbuj jeszcze raz.`}) : Object.assign(a, {stan:'pobiera', procent:w.procent});
+  else if (w.co === 'pobrano') { a.stan = 'gotowa'; if (!gra && $('#aktual')) { a.stan = 'instaluje'; polec({co:'instaluj'}); } }   // w trakcie gry okno instalacji by przeszkadzało
+  else Object.assign(a, {stan:'nowa', info:/VERIFICATION/.test(w.blad) ? 'Instalację zatrzymał Google Play Protect. Możesz dalej grać w obecnej wersji.' : w.blad ? `Nie udało się zainstalować (${w.blad}).` : ''});
+  rysujAktual();
+}
+function rysujAktual() {
+  const g = $('#aktual'), d = $('#wersja'); if (!g || !d) return;
+  const a = aktual, jest = ['nowa', 'pobiera', 'gotowa', 'instaluje'].includes(a.stan);
+  g.hidden = a.swieza === undefined && (!jest || a.pozniej);
+  if (a.swieza !== undefined) {
+    g.innerHTML = `<p><b>Gra zaktualizowała się do wersji ${esc(a.moja)}.</b></p>${a.swieza ? `<p>${esc(a.swieza)}</p>` : ''}<div class="rzad"><button id="akt-ok">OK</button></div>`;
+    klik('#akt-ok', () => { delete a.swieza; rysujAktual(); });
+  }
+  else g.innerHTML = g.hidden ? '' : `<p><b>Jest nowa wersja gry: ${esc(a.nowa)}</b></p>${a.opis ? `<p>${esc(a.opis)}</p>` : ''}${a.info ? `<p role="alert">${esc(a.info)}</p>` : ''}`
+    + (a.zgoda === false && a.stan !== 'instaluje' ? '<p>Za pierwszym razem telefon poprosi o zgodę na instalowanie z tej aplikacji. Dotknij „Ustawienia”, włącz zgodę i potwierdź aktualizację.</p>' : '')
+    + (a.stan === 'pobiera' ? `<p>Pobieram: ${a.procent}%</p>`
+      : a.stan === 'instaluje' ? '<p>Potwierdź aktualizację w oknie telefonu i chwilę poczekaj. Gra sama się zamknie, potem otwórz ją ponownie. Jeśli Google Play Protect zablokuje instalację, możesz dalej grać w obecnej wersji.</p><div class="rzad"><button id="akt-tak">Spróbuj jeszcze raz</button></div>' : `<div class="rzad"><button id="akt-tak" class="akt-tak">${a.stan === 'gotowa' ? 'Zainstaluj' : 'Zaktualizuj'}</button><button id="akt-nie">Później</button></div>`);
+  d.hidden = !port || a.stan === 'brak' || !a.stan;
+  d.innerHTML = `<button class="link" id="akt-spr">Sprawdź aktualizacje</button><p class="cichy" aria-live="polite">${a.reczne && a.moja ? `Wersja ${esc(a.moja)}. ` : ''}${a.reczne && a.stan === 'sprawdza' ? 'Sprawdzam…' : a.reczne && a.stan === 'aktualna' ? 'Masz najnowszą wersję.' : a.reczne && a.stan === 'blad' ? 'Nie udało się sprawdzić. Potrzebny jest internet.' : jest && a.pozniej ? `Jest nowsza: ${esc(a.nowa)}.` : ''}</p>`;
+  klik('#akt-tak', () => { const got = a.stan === 'gotowa'; a.info = ''; Object.assign(a, got ? {stan:'instaluje'} : {stan:'pobiera', procent:0}); polec({co:got ? 'instaluj' : 'pobierz'}); rysujAktual(); });
+  klik('#akt-nie', () => { a.pozniej = true; rysujAktual(); });
+  klik('#akt-spr', () => { if (jest) { a.pozniej = false; rysujAktual(); $('#aktual').scrollIntoView({block:'center'}); } else sprawdzWersje(true); });
+}

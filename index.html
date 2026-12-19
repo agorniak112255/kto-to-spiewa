@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Kto to śpiewa?</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f7ecd8">
+<meta name="apple-mobile-web-app-title" content="Kto to śpiewa?">
+<link rel="apple-touch-icon" href="ikona-180.png"><link rel="icon" href="ikona-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--papier:#f7ecd8;--karta:#fffaf0;--tusz:#1e1a17;--szary:#6d6257;--czerwony:#c93224;--miod:#f0b429;--morski:#1b6a66;--linia:#1e1a17}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--papier);color:var(--tusz);font:17px/1.45 Roboto,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 18px 36px;min-height:100vh;display:flex;flex-direction:column;gap:20px}
+h1,h2,.duze{font-family:"sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.02;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:54px;color:var(--czerwony)}
+h2{font-size:38px}
+h3{font-size:17px;margin:0 0 9px}
+p{margin:0}
+.cichy{color:var(--szary);font-size:15px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:2px solid var(--linia);background:var(--karta);border-radius:12px;min-height:48px;padding:10px 15px;font-weight:600;touch-action:manipulation}
+button:active{transform:translateY(2px)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--morski);outline-offset:2px}
+button:disabled{opacity:.45}
+.rzad{display:flex;flex-wrap:wrap;gap:8px}
+.rzad.rowno>*{flex:1 1 0}
+.wyb[aria-pressed=true]{background:var(--morski);color:#fff}
+.glowny{background:var(--czerwony);color:#fff;font-size:21px;min-height:62px;width:100%}
+.trud{text-align:left;line-height:1.25}.trud small{display:block;font-weight:400;font-size:14px;margin-top:2px}
+.gracz{display:flex;gap:8px;margin-bottom:8px}
+.gracz input{flex:1;min-width:0;border:2px solid var(--linia);border-radius:12px;background:var(--karta);padding:10px 14px;min-height:48px}
+.gracz button{width:48px;padding:0}.gracz .obs{width:auto;padding:0 10px;font-size:14px}
+.pasek{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pasek button{min-height:40px;padding:5px 12px;font-size:15px}
+.wyniki{display:flex;flex-wrap:wrap;gap:4px 16px;border-top:2px solid var(--linia);padding-top:12px;font-size:16px}
+.wyniki b{font-variant-numeric:tabular-nums}
+.srodek{flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px}
+.winyl{width:min(64vw,260px);aspect-ratio:1;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:repeating-radial-gradient(circle,#1e1a17 0 5px,#2d2723 5px 7px)}
+.winyl span{width:42%;aspect-ratio:1;border-radius:50%;background:var(--miod);display:grid;place-items:center;font:800 46px/1 "sans-serif-condensed","Arial Narrow",sans-serif}
+.centr{text-align:center}
+#ekran{width:100%;aspect-ratio:16/9;min-height:200px;background:#000}
+#ekran iframe{width:100%;height:100%;display:block;border:0}
+.opcje{display:grid;gap:9px}.opcje button{text-align:left;min-height:54px;font-size:18px}
+.opcje .dobra{background:var(--morski);color:#fff}.opcje .zla{text-decoration:line-through;opacity:.6}
+.karta{background:var(--karta);border:2px solid var(--linia);border-radius:16px;padding:20px}
+.karta h2{color:var(--czerwony);overflow-wrap:anywhere}.karta p{font-size:20px;margin-top:7px}
+ol.tabela{list-style:none;margin:0;padding:0}
+ol.tabela li{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:2px solid var(--linia);font-size:20px}
+ol.tabela li:first-child{font-weight:800;font-size:27px}
+.info{background:#fbe3a6;border-radius:12px;padding:12px 14px;font-size:15px}
+#siec{display:grid;gap:11px;font-size:16px}
+.kod{font-size:24px}.adres{overflow-wrap:anywhere}
+.dol{position:sticky;bottom:0;margin:0 -18px -36px;padding:10px 18px 18px;background:var(--papier);border-top:2px solid var(--linia);display:grid;gap:8px}
+button.wyniki{width:100%;border-width:2px 0 0;border-radius:0;background:none;min-height:0;padding:12px 0 0;font-weight:400;text-align:left;align-items:baseline}button.wyniki i{margin-left:auto;font-style:normal;color:var(--szary);font-size:14px;text-decoration:underline}
+.pomoc{display:grid;gap:8px}.pomoc h2,.pomoc h3,.pomoc ul{margin:0}.pomoc h2{font-size:26px}.pomoc h3{margin-top:6px}.pomoc ul{padding-left:22px;display:grid;gap:6px}
+.qr{display:block;width:min(100%,220px);border-radius:8px;margin:0 auto}
+#aktual{display:grid;gap:8px;font-size:16px}#aktual[hidden]{display:none}.akt-tak{background:var(--czerwony);color:#fff}
+.wynik h2{font-size:30px}.wynik ul{list-style:none;margin:8px 0 0;padding:0;overflow-wrap:anywhere}#popraw{margin-top:11px}
+.kto{padding:2px 0 12px 14px;border-left:4px solid var(--linia);margin-left:8px}
+.troje{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}.troje button{overflow-wrap:anywhere}
+dialog{border:2px solid var(--linia);border-radius:16px;background:var(--papier);color:inherit;width:min(440px,calc(100vw - 32px));padding:20px}dialog::backdrop{background:#1e1a17b3}
+.punkty{display:grid;grid-template-columns:1fr 52px 44px 52px;gap:9px;align-items:center;margin:14px 0}.punkty span{overflow-wrap:anywhere}.punkty b{text-align:center;font-size:21px}.punkty button{padding:0}
+.startowy{gap:13px}.startowy h1{font-size:44px}.ustaw{gap:16px}.startowy .dol,.ustaw .dol{margin-top:auto}
+#lista{display:grid;gap:8px}.wiersz{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:7px 14px;line-height:1.3}.wiersz span{min-width:0}
+.wiersz small,.wiersz em{display:block;font-weight:400;font-size:14px;font-style:normal}.wiersz small{color:var(--szary)}.wiersz b{font-size:18px}.wiersz b,.wiersz em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.wiersz i{font-style:normal;font-size:28px;line-height:1}
+.linki{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:12px}#wersja p:empty{display:none}.link{border:0;background:none;text-decoration:underline;min-height:40px;padding:4px 0;font-size:15px}
+.ustaw .wyb:not(.trud){min-height:46px;padding:7px 12px}.ustaw .wyb.obs{padding:0 10px}.ustaw .ciasno{margin-top:8px}.ustaw .ciasno .wyb{padding:7px 2px}.trzy{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trzy .wyb.wyb{padding:7px 2px}
+@media (max-height:800px){main.startowy{padding-top:12px;gap:9px}.startowy h1{font-size:34px}.startowy .wiersz{padding:5px 14px}#lista{gap:6px}.startowy .wiersz span{display:grid;grid-template-columns:74px 1fr;column-gap:8px}.startowy .wiersz small{grid-row:1/3;align-self:center}.startowy .wiersz b,.startowy .wiersz em{grid-column:2}.startowy .wiersz b{font-size:16px}.ustaw{gap:12px}.ustaw h2{font-size:30px}.ustaw h3{margin-bottom:6px}.ustaw .wyb:not(.trud){min-height:42px}.qr{width:min(100%,180px)}.startowy .glowny,.ustaw .glowny{min-height:54px}}
+@media (prefers-reduced-motion:no-preference){.winyl.kreci{animation:k 2.4s linear infinite}.winyl.kreci span{animation:k 2.4s linear infinite reverse}@keyframes k{to{transform:rotate(1turn)}}}
+main{min-height:100dvh;padding-top:calc(16px + env(safe-area-inset-top))}.dol{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+h1,h2,.duze,.winyl span{font-family:"sans-serif-condensed","Roboto Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+</style>
+</head>
+<body>
+<main id="m"></main>
+<script>var PRZEGLADARKA = true;</script>
+<script src="utwory.js"></script>
+<script src="siec.js"></script>
+<script src="ocena.js"></script>
+<script src="gra.js"></script>
+<script src="przegladarka.js"></script>
+</body>
+</html>
