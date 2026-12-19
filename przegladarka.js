@@ -34,6 +34,12 @@ zrobOdtw = (id, start, blad) => {
       if (s === 1 && !o.ruszyl) { if (Math.abs(czas() - start) > 5) return -1; o.ruszyl = true; }
       return s;
     },
+    /** Przed utworem leci reklama: stan to nadal „nie zaczęto”, ale czas płynie. */
+    reklama() {
+      if (biezacy !== o || !staly.getPlayerState || staly.getPlayerState() !== -1) return false;
+      const c = czas(); if (o.czas !== undefined && c !== o.czas) o.plynie = Date.now();
+      o.czas = c; return Date.now() - o.plynie < 2000;
+    },
     destroy() {
       if (biezacy !== o) return;
       biezacy = null; ulozPudlo();
@@ -85,6 +91,7 @@ async function probaDzwieku(moj, gotowe, proba = 1) {
   odtw = zrobOdtw(u.id, 20, () => { clearInterval(zegar); if (moj === krok && proba < 5) { zamknijOdtw(); probaDzwieku(moj, gotowe, proba + 1); } });
   const zegar = setInterval(() => {
     if (moj !== krok) return clearInterval(zegar);
+    if (odtw.reklama()) $('#stan').textContent = 'Leci reklama YouTube. Poczekaj, aż ruszy utwór.';
     if (odtw.getPlayerState() !== 1) return;
     t ??= odtw.getCurrentTime();
     if (odtw.getCurrentTime() < t + 1.5) return;

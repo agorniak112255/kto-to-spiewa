@@ -112,11 +112,14 @@ async function graj(u, start, sek) {
   await ladujYT();
   if (moj !== krok) return 'anulowane';
   return new Promise((ok, zle) => {
-    const t0 = Date.now(); let od = null, zegar, pikniecia = 1;
+    const poczatek = Date.now(); let t0 = poczatek, od = null, zegar, pikniecia = 1;
     const koniec = (f, x) => { clearInterval(zegar); f(x); };
     odtw = zrobOdtw(u.id, start, e => koniec(zle, [100, 101, 150].includes(e.data) ? 'film' : `kod ${e.data}`));
     zegar = setInterval(() => {
       if (moj !== krok) return koniec(ok, 'anulowane');
+      // Reklama to nie awaria: czekamy na utwór, bo ponowienie włączyłoby następną reklamę. (reklama() zna tylko odtwarzacz ze strony)
+      const reklama = od === null && Date.now() - poczatek < 180000 && odtw?.reklama?.();
+      if (reklama) { t0 = Date.now(); pikniecia = 1; const s = $('#stan'); if (s) s.textContent = 'Leci reklama YouTube. Muzyka ruszy zaraz po niej.'; }
       // przy telefonie ekranem do dołu słychać, że gra nadal czeka na YouTube
       if (od === null && sek !== null && Date.now() - t0 > pikniecia * 5000) { pikniecia++; pip(440, .08); }
       let t = 0, stan = -1; try { t = odtw.getCurrentTime() || 0; stan = odtw.getPlayerState(); } catch {}
@@ -325,7 +328,7 @@ function odliczaj() { return !ust.ukryj ? puszczaj() : lezy !== null ? czekajNaP
 function czekajNaPolozenie() {
   nadaj();
   pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span>↓</span></div>
-    <div class="centr"><h2>${czyjaKolej()}</h2><p><b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}</p></div></div>${wyniki()}`);
+    <div class="centr"><h2>${czyjaKolej()}</h2><p><b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${WEB ? 'Najpierw może polecieć reklama YouTube. ' : ''}${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}</p></div></div>${wyniki()}`);
   klik('#wyjdz', wyjdz);
   const moj = krok; let t;
   const sprawdz = v => { clearTimeout(t); if (v) t = setTimeout(() => { if (moj === krok && lezy) { pip(); puszczaj(); } }, 700); };
