@@ -11,6 +11,7 @@ function ulozPudlo() {
   const e = biezacy && $('#ekran'), r = e?.getBoundingClientRect();
   pudlo.style.cssText = r ? `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;background:#000` : 'position:absolute;left:-9999px;top:0;width:320px;height:200px';
 }
+const usunStaly = () => { pudlo?.remove(); pudlo = staly = gotowyStaly = null; };
 setInterval(() => { if (biezacy) ulozPudlo(); }, 150); addEventListener('resize', ulozPudlo);
 
 zrobOdtw = (id, start, blad) => {
@@ -22,28 +23,31 @@ zrobOdtw = (id, start, blad) => {
         onReady: ok, onError: e => biezacy?.blad(e),
         onStateChange: e => { if (biezacy && (e.data !== 1 || Date.now() - biezacy.od > 300)) biezacy.swiezy = true; }}});
     });
+    // Odtwarzacz czasem nie wstaje, np. przy słabym internecie. Wtedy zgłaszamy błąd, a gra wczytuje go od nowa.
+    const ten = gotowyStaly; let wstal = false; ten.then(() => { wstal = true; });
+    setTimeout(() => { if (!wstal && gotowyStaly === ten) { const b = biezacy; biezacy = null; usunStaly(); b?.blad({data:'nie wstał'}); } }, 12000);
     gotowyStaly.then(() => biezacy === o ? staly.playVideo() : biezacy || staly.pauseVideo());
   } else gotowyStaly.then(() => { if (biezacy === o) staly.loadVideoById({videoId:id, startSeconds:start}); });
   ulozPudlo();
-  const czas = () => staly.getCurrentTime?.() || 0;
+  const czas = () => staly?.getCurrentTime?.() || 0;
   return {
     getCurrentTime: czas,
     // Tuż po zmianie utworu odtwarzacz podaje jeszcze stan i czas poprzedniego.
     getPlayerState() {
-      const s = biezacy === o && o.swiezy ? staly.getPlayerState() : -1;
+      const s = biezacy === o && o.swiezy && staly?.getPlayerState ? staly.getPlayerState() : -1;
       if (s === 1 && !o.ruszyl) { if (Math.abs(czas() - start) > 5) return -1; o.ruszyl = true; }
       return s;
     },
     /** Przed utworem leci reklama: stan to nadal „nie zaczęto”, ale czas płynie. */
     reklama() {
-      if (biezacy !== o || !staly.getPlayerState || staly.getPlayerState() !== -1) return false;
+      if (biezacy !== o || !staly?.getPlayerState || staly.getPlayerState() !== -1) return false;
       const c = czas(); if (o.czas !== undefined && c !== o.czas) o.plynie = Date.now();
       o.czas = c; return Date.now() - o.plynie < 2000;
     },
     destroy() {
       if (biezacy !== o) return;
       biezacy = null; ulozPudlo();
-      if (staly.pauseVideo) staly.pauseVideo(); else if (Date.now() - o.od > 40000) { pudlo.remove(); pudlo = staly = gotowyStaly = null; }   // nigdy się nie wczytał
+      if (staly?.pauseVideo) staly.pauseVideo(); else usunStaly();   // jeszcze się nie wczytał
     },
   };
 };
