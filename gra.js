@@ -83,9 +83,9 @@ let lezy = null, naZmiane = null;
 function polozenie(v) { lezy = v; if (naZmiane) naZmiane(v); }
 const ukrywamy = () => ust.ukryj && lezy !== null;
 // Prowadzący nie może mieć przycisku na ekranie obok teledysku, bo zobaczyłby wykonawcę. Jego „WIEM!” to obrócenie telefonu ekranem do góry.
-// Tylko gdy pozostali mają telefony: inaczej obrót zwykle znaczy, że ktoś zawołał na głos.
+// Gdy ktoś inny zawołał na głos, prowadzący wycofuje się przyciskiem „To nie ja”.
 const prowadzacy = () => gra.gracze.findIndex(g => g.obs);
-const obrotToWiem = () => !WEB && gra.tryb === 'kto' && !gra.hint && piloty.size > 0 && prowadzacy() >= 0 && !maTelefon(gra.gracze[prowadzacy()].n);
+const obrotToWiem = () => gra.tryb === 'kto' && !gra.hint && prowadzacy() >= 0 && !maTelefon(gra.gracze[prowadzacy()].n);
 
 // ---------- dźwięki i YouTube ----------
 let ac;
@@ -158,7 +158,7 @@ function wiersze() {
   if (port) w.telefony = ust.tryb !== 'kto' ? ['Telefony graczy', 'Wyłączone', 'Dotknij, żeby zrobić z nich przyciski']
     : bladSieci ? ['Telefony graczy', 'Nie działa', 'Dotknij, żeby zobaczyć, co zrobić'] : adresGry === '' ? ['Telefony graczy', 'Brak Wi-Fi', 'Potrzebna wspólna sieć albo hotspot']
     : ['Telefony graczy', piloty.size ? `Połączone: ${piloty.size}` : 'Nikt się nie połączył', 'Dotknij, żeby pokazać kod QR'];
-  return w;
+  return port && ust.tryb === 'kto' ? {telefony:w.telefony, ...w} : w;   // przy „Kto pierwszy” kod QR jest potrzebny od razu, więc ten wiersz idzie na górę
 }
 function rysujListe() {
   const e = $('#lista'); if (!e) return;
@@ -206,7 +206,8 @@ function ekranUst(co) {
     trudnosc: () => `<div class="opcje">${Object.entries(TRUD).map(([k, t]) => wyb('t', k, `${t.n}<small>${t.opis}</small>`, false, 'trud')).join('')}</div>`,
     zasady: () => `<div class="opcje">
         <button class="wyb trud" data-z="kolej">Po kolei<small>Każdy ma swoją rundę. Gdy nie wie, ktoś inny może ją przejąć.</small></button>
-        <button class="wyb trud" data-z="kto">Kto pierwszy<small>${WEB ? 'Kto pierwszy zawoła, ten odpowiada.' : 'Telefony graczy są przyciskami. Kto nie ma telefonu, zgłasza się na głos.'}</small></button></div>
+        <button class="wyb trud" data-z="kto">Kto pierwszy<small>${WEB ? 'Kto pierwszy zawoła, ten odpowiada.' : 'Telefony graczy są przyciskami. Kto nie ma telefonu, zgłasza się na głos.'}</small></button>
+        ${port ? '<button id="pokazkod">Pokaż kod QR dla graczy</button>' : ''}</div>
       <section id="r-kolej"><h3>Rundy na osobę</h3><div class="rzad rowno">${[2, 3, 4].map(n => wyb('o', n, n)).join('')}</div></section>
       <section id="r-kto"><h3>Liczba rund</h3><div class="rzad rowno">${[5, 10, 15, 20].map(n => wyb('r', n, n)).join('')}</div></section>
       <section><h3>Gdy ktoś nie zgadnie</h3><div class="opcje">
@@ -224,6 +225,7 @@ function ekranUst(co) {
     <div class="dol">${co === 'gracze' || co === 'telefony' ? '' : '<p id="ile" class="cichy" aria-live="polite"></p>'}<button class="glowny" id="gotowe">Gotowe</button></div>`);
   $('#m').classList.add('ustaw');
   klik('#gotowe', () => ekranStart());
+  klik('#pokazkod', () => ekranUst('telefony'));
   klik('#wlacz', () => { ust.tryb = 'kto'; pamiec.set('ust2', ust); serwer(true); ekranUst('telefony'); });
   klik('[data-z]', b => { if (ust.tryb === b.dataset.z) return; ust.tryb = b.dataset.z; serwer(ust.tryb === 'kto'); odswiez(); });
   klik('[data-j]', b => { ust.przejecie = b.dataset.j === '1'; odswiez(); });
@@ -255,7 +257,7 @@ function ekranUst(co) {
     podpisObs();
     document.querySelectorAll('.wyb').forEach(b => { const d = b.dataset;
       b.setAttribute('aria-pressed', d.j ? ust.przejecie === (d.j === '1') : d.obs ? ust.obs === +d.obs : d.g ? ust.gatunki.includes(d.g) : d.d ? ust.dekady.includes(+d.d) : d.p ? ust.pl === +d.p : d.u ? ust.ukryj === (d.u === '1') : d.t ? ust.trud === d.t : d.z ? ust.tryb === d.z : d.o ? naOsobe() === +d.o : ust.rundy === +d.r); });
-    if (co === 'zasady') { $('#r-kolej').hidden = ust.tryb !== 'kolej'; $('#r-kto').hidden = ust.tryb !== 'kto'; }
+    if (co === 'zasady') { $('#r-kolej').hidden = ust.tryb !== 'kolej'; $('#r-kto').hidden = ust.tryb !== 'kto'; if ($('#pokazkod')) $('#pokazkod').hidden = ust.tryb !== 'kto'; }
     rysujSiec(); rysujIle(); pamiec.set('ust2', ust);
   }
   odswiez();
@@ -340,7 +342,7 @@ function czekajNaPolozenie() {
   if (przygotujUtwor(czekajNaPolozenie)) return;
   nadaj();
   pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span>↓</span></div>
-    <div class="centr"><h2>${czyjaKolej()}</h2><p>${obrotToWiem() ? '<b>Obróć telefon ekranem do dołu.</b> Możesz trzymać go w ręce. Muzyka ruszy sama.</p><p style="margin-top:12px"><b>Gdy wiesz, obróć go z powrotem:</b> to Twoje „WIEM!”. Dwa szybkie sygnały oznaczają koniec fragmentu.' : `<b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}`}</p></div></div>${wyniki()}`);
+    <div class="centr"><h2>${czyjaKolej()}</h2><p>${obrotToWiem() ? '<b>Obróć telefon ekranem do dołu.</b> Możesz trzymać go w ręce. Muzyka ruszy sama.</p><p style="margin-top:12px"><b>Gdy wiesz, obróć go z powrotem:</b> to Twoje „WIEM!”. Dwa szybkie sygnały oznaczają koniec fragmentu.' + (gra.gracze.some(g => !g.obs && !maTelefon(g.n)) ? ' Gdy ktoś zawoła na głos, też obróć telefon i dotknij „To nie ja”.' : '') : `<b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}`}</p></div></div>${wyniki()}`);
   klik('#wyjdz', wyjdz);
   const moj = krok; let t;
   const sprawdz = v => { clearTimeout(t); if (v) t = setTimeout(() => { if (moj === krok && lezy) { pip(); puszczaj(); } }, 700); };

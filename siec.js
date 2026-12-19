@@ -168,7 +168,7 @@ function ekranPomoc(powrot = ekranStart) {
     <section class="pomoc"><h2>1. Połączcie telefony</h2>
       <h3>Macie Wi-Fi</h3><p>Wszystkie telefony łączą się z tą samą siecią. Nie może to być sieć dla gości.</p>${ustawienia('wifi', 'Otwórz ustawienia Wi-Fi')}
       <h3>Nie macie Wi-Fi</h3><p>Telefon prowadzący wyłącza Wi-Fi, zostawia dane komórkowe i włącza hotspot. Pozostałe łączą się z nim jak z Wi-Fi.</p>${ustawienia('hotspot', 'Otwórz ustawienia hotspotu')}</section>
-    <section class="pomoc"><h2>2. Telefon prowadzący</h2><p>Na ekranie startowym dotknij <b>„Telefony graczy”</b>. Zobaczysz kod QR, kod gry i adres dla pozostałych.</p></section>
+    <section class="pomoc"><h2>2. Telefon prowadzący</h2><p>Wybierz zasady <b>„Kto pierwszy”</b>, a na ekranie startowym dotknij <b>„Telefony graczy”</b>. Zobaczysz kod QR, kod gry i adres dla pozostałych.</p></section>
     <section class="pomoc"><h2>3. Pozostałe telefony</h2>
       <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
       <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
