@@ -458,7 +458,14 @@ function odliczPrzejecie(moj) {
 function bezDotyku() { const m = $('#m'); m.style.pointerEvents = 'none'; setTimeout(() => { m.style.pointerEvents = ''; }, 600); }
 
 /** Cztery odpowiedzi do wyboru dla wszystkich; od teraz dobra odpowiedź daje 1 pkt. Prosi o nie prowadzący albo gracz ze swojego telefonu. */
-function podpowiedz(info) { gra.hint = opcje(gra.u); gra.typy = {}; gra.czyj = odpowiada(); gra.pyta = false; ekranZgaduj(info); }
+// Każdy ma 2 podpowiedzi na całą grę. Płaci ten, kto odpowiada; gdy nikt się nie zgłosił, podpowiedź jest darmowa, żeby gra nie utknęła.
+const PODPOWIEDZI = 2;
+const zostaloPodp = i => Math.max(0, PODPOWIEDZI - (gra.gracze[i].podp || 0));
+function podpowiedz(info) {
+  gra.hint = opcje(gra.u); gra.typy = {}; gra.czyj = odpowiada(); gra.pyta = false;
+  if (gra.czyj !== undefined) { const g = gra.gracze[gra.czyj]; g.podp = (g.podp || 0) + 1; }
+  ekranZgaduj(info);
+}
 function ekranZgaduj(info = '') {
   otwarta = null;
   const g = pamiec.get('grane', []).filter(x => x !== gra.u.id), kto = gra.tryb === 'kto', ma = odpowiada(), przejmij = gra.odpadlo > 0 && ma === undefined, jedna = przejecia(); pamiec.set('grane', [...g, gra.u.id]);
@@ -476,7 +483,8 @@ function ekranZgaduj(info = '') {
     ${ja >= 0 ? `<button class="glowny" data-zg="${ja}">WIEM!</button>` : ''}
     ${bez.length ? `<div><h3>${WEB ? 'Kto się zgłasza?' : 'Zgłasza się bez telefonu'}</h3><div class="troje">${bez.map(i => `<button data-zg="${i}">${imie(i)}</button>`).join('')}</div></div>` : ''}
     ${pole ? `<form id="wpisz" class="gracz"><input id="wpis" maxlength="50" placeholder="Zespół lub wykonawca" aria-label="${imie(ma)}: zespół lub wykonawca" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></form>` : ''}
-    ${gra.hint ? '<div id="typy" class="opcje"></div>' : gra.odpadlo ? '' : `<button id="hint">Pokaż 4 wykonawców (wtedy 1 pkt)</button>`}
+    ${gra.hint ? '<div id="typy" class="opcje"></div>' : gra.odpadlo ? '' : ma === undefined ? '<button id="hint">Pokaż 4 wykonawców (wtedy 1 pkt)</button>'
+      : zostaloPodp(ma) ? `<button id="hint">Pokaż 4 wykonawców (1 pkt, ${zostaloPodp(ma) === 1 ? 'została 1' : `zostały ${zostaloPodp(ma)}`})</button>` : `<button id="hint" disabled>${imie(ma)} nie ma już podpowiedzi</button>`}
     ${gra.odpadlo ? '' : '<button id="znowu">Puść dalszy fragment</button>'}
     ${jedna && ma !== undefined ? `<button id="niewie">${imie(ma)} nie wie, niech próbują inni</button>` : ''}
     ${gra.obrot && !gra.hint && gra.gracze[ma]?.obs ? '<button id="nieja">To nie ja, zgłosił się ktoś inny</button>' : ''}

@@ -54,7 +54,7 @@ function zTelefonu(id, w, t) {
   }
 }
 /** Podpowiedzi można włączyć wtedy, gdy ma ten przycisk także prowadzący: po fragmencie, przed odpowiedzią. */
-const moznaPodp = () => gra?.e === 'gra' && !gra.hint && !!$('#hint');
+const moznaPodp = () => gra?.e === 'gra' && !gra.hint && !!$('#hint') && !$('#hint').disabled;
 /** Mówi telefonowi gracza, która odpowiedź jest u niego zapisana (także gdy wpisał ją prowadzący). */
 function wyslijTyp(i) {
   const n = gra.gracze[i]?.n;
@@ -95,7 +95,7 @@ function nadaj(koniec) {
   if (!port || ust.tryb !== 'kto') return;
   const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.slice(g.odpadlo).map(i => g.gracze[i].n) : [],
     prz:g?.e === 'gra' && przejecia() ? {out:g.kol.slice(0, g.odpadlo).map(i => g.gracze[i].n), ms:g.okno ? Math.max(0, g.okno - performance.now()) : 0} : undefined,
-    podp:g?.hint && g.e === 'gra' ? g.hint : undefined, mozna:moznaPodp() || undefined, odp:g?.e === 'odp' ? [g.u.wykonawca, `${g.u.tytul}, ${g.u.rok}`] : undefined,
+    podp:g?.hint && g.e === 'gra' ? g.hint : undefined, mozna:moznaPodp() || undefined, zost:g?.e === 'gra' && !g.hint && odpowiada() !== undefined ? zostaloPodp(odpowiada()) : undefined, odp:g?.e === 'odp' ? [g.u.wykonawca, `${g.u.tytul}, ${g.u.rok}`] : undefined,
     traf:g?.e !== 'odp' ? undefined : g.hint ? Object.keys(g.typy).map(i => [g.gracze[i].n, g.hint[g.typy[i].o] === g.u.wykonawca])
       : Object.keys(g.wpisy).map(i => [g.gracze[i].n, g.kto === +i || (g.trafni.includes(+i) ? 'pozno' : false)]),
     w:g ? g.gracze.map(x => [x.n, x.p]) : ust.gracze.filter(x => x.trim()).map(x => [x, 0])};
@@ -172,7 +172,7 @@ function ekranPomoc(powrot = ekranStart) {
     <section class="pomoc"><h2>3. Pozostałe telefony</h2>
       <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
       <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
-    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. Gdy nikt nie wie, każdy może w swoim telefonie poprosić o <b>4 wykonawców do wyboru</b>. Wtedy dobra odpowiedź daje 1 punkt.</p><p>W „Zasadach” możecie włączyć <b>przejęcie pytania</b>: gdy ktoś odpowie źle, pozostali mają 5 sekund, żeby się zgłosić.</p></section>
+    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. Gdy nikt nie wie, każdy może w swoim telefonie poprosić o <b>4 wykonawców do wyboru</b>. Wtedy dobra odpowiedź daje 1 punkt. Kto bierze podpowiedź po zgłoszeniu się, ma ich <b>2 na całą grę</b>. Gdy nikt się nie zgłosi do końca fragmentu, podpowiedź jest darmowa.</p><p>W „Zasadach” możecie włączyć <b>przejęcie pytania</b>: gdy ktoś odpowie źle, pozostali mają 5 sekund, żeby się zgłosić.</p></section>
     <section class="pomoc"><h2>Telefon nie widzi gry?</h2><ul>
       <li>Sprawdź, czy oba telefony są w tej samej sieci.</li><li>Zeskanuj kod QR albo przepisz kod gry z telefonu prowadzącego.</li><li>Wyłącz VPN, jeśli go używasz.</li><li>Na telefonie prowadzącym gra musi być otwarta.</li></ul></section>
     <button class="glowny" id="rozumiem">Rozumiem</button>`);
