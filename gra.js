@@ -394,7 +394,14 @@ async function puszczaj() {
 }
 // ---------- odpowiedzi wybrane z czterech podpowiedzi ----------
 // gra.typy: numer gracza → {o: numer odpowiedzi, tel: wybrana w telefonie gracza, więc prowadzący nie widzi której}
+// gra.czyj: kto się zgłosił, zanim pokazano podpowiedzi. gra.pyta: prowadzący dopisuje odpowiedzi innych, więc o każdą pytamy, czyja jest.
 let otwarta = null;
+/** Komu od razu zapisać odpowiedź dotkniętą na tym telefonie: osobie, która się zgłosiła, albo jedynej bez własnego telefonu. undefined = trzeba zapytać. */
+function odKogo() {
+  if (gra.pyta) return undefined;
+  const tutaj = gra.gracze.map((g, i) => i).filter(i => !maTelefon(gra.gracze[i].n));
+  return tutaj.includes(gra.czyj) ? gra.czyj : tutaj.length === 1 ? tutaj[0] : undefined;
+}
 function rysujTypy() {
   const e = $('#typy'); if (!e) return;
   const typy = Object.entries(gra.typy), tel = typy.filter(([, t]) => t.tel).map(([i]) => imie(i));
@@ -402,11 +409,14 @@ function rysujTypy() {
     const kto = typy.filter(([, t]) => !t.tel && t.o === k).map(([i]) => imie(i));
     return `<button class="wyb trud" data-typ="${k}" aria-pressed="${kto.length > 0}" aria-expanded="${otwarta === k}">${esc(o)}${kto.length ? `<small>${kto.join(', ')}</small>` : ''}</button>`
       + (otwarta === k ? `<div class="kto"><h3>Kto tak powiedział?</h3><div class="troje">${gra.gracze.map((g, i) => `<button class="wyb" data-os="${i}" aria-pressed="${!gra.typy[i]?.tel && gra.typy[i]?.o === k}">${imie(i)}</button>`).join('')}</div></div>` : '');
-  }).join('') + (tel.length ? `<p class="cichy">Odpowiedź w swoim telefonie: <b>${tel.join(', ')}</b></p>` : '');
-  klik('[data-typ]', b => { const k = +b.dataset.typ; if (gra.gracze.length === 1) return ustawTyp(0, k); otwarta = otwarta === k ? null : k; rysujTypy(); });
+  }).join('') + (tel.length ? `<p class="cichy">Odpowiedź w swoim telefonie: <b>${tel.join(', ')}</b></p>` : '')
+    + (gra.gracze.length > 1 && odKogo() !== undefined ? '<button class="link" id="inny">Dopisz odpowiedź innej osoby</button>' : '');
+  klik('#inny', () => { gra.pyta = true; if ($('#czyja')) $('#czyja').textContent = PYTANIE; rysujTypy(); });
+  klik('[data-typ]', b => { const k = +b.dataset.typ, kto = odKogo(); if (kto !== undefined) return ustawTyp(kto, k); otwarta = otwarta === k ? null : k; rysujTypy(); });
   klik('[data-os]', b => ustawTyp(+b.dataset.os, otwarta));
 }
 /** Zapisuje odpowiedź gracza; ponowne wskazanie tej samej osoby przez prowadzącego ją cofa. */
+const PYTANIE = 'Dotknij odpowiedzi i wybierz, kto ją powiedział.';
 function ustawTyp(i, o, tel = false) {
   const t = gra.typy[i];
   if (!tel && t && !t.tel && t.o === o) delete gra.typy[i]; else gra.typy[i] = {o, tel};
@@ -448,7 +458,7 @@ function odliczPrzejecie(moj) {
 function bezDotyku() { const m = $('#m'); m.style.pointerEvents = 'none'; setTimeout(() => { m.style.pointerEvents = ''; }, 600); }
 
 /** Cztery odpowiedzi do wyboru dla wszystkich; od teraz dobra odpowiedź daje 1 pkt. Prosi o nie prowadzący albo gracz ze swojego telefonu. */
-function podpowiedz(info) { gra.hint = opcje(gra.u); gra.typy = {}; ekranZgaduj(info); }
+function podpowiedz(info) { gra.hint = opcje(gra.u); gra.typy = {}; gra.czyj = odpowiada(); gra.pyta = false; ekranZgaduj(info); }
 function ekranZgaduj(info = '') {
   otwarta = null;
   const g = pamiec.get('grane', []).filter(x => x !== gra.u.id), kto = gra.tryb === 'kto', ma = odpowiada(), przejmij = gra.odpadlo > 0 && ma === undefined, jedna = przejecia(); pamiec.set('grane', [...g, gra.u.id]);
@@ -456,7 +466,7 @@ function ekranZgaduj(info = '') {
   const bez = (kto || przejmij) && ma === undefined && !gra.hint ? gra.gracze.map((x, i) => i).filter(i => !gra.kol.includes(i) && !maTelefon(gra.gracze[i].n)).sort((a, b) => !!gra.gracze[b].obs - !!gra.gracze[a].obs) : [];
   const ja = !WEB && bez.length && gra.gracze[bez[0]].obs ? bez.shift() : -1;   // po fragmencie nie ma już teledysku, więc prowadzący dostaje zwykły przycisk
   const tytul = przejmij ? 'Kto przejmuje?' : ma === undefined || kto && gra.hint ? 'Kto to śpiewa?' : kto ? `Odpowiada ${imie(ma)}` : `${imie(ma)}, kto to śpiewa?`;
-  const opis = gra.hint ? `Każda dobra odpowiedź: <b>1 pkt</b>. ${gra.gracze.length > 1 ? 'Dotknij odpowiedzi i wybierz, kto ją powiedział.' : 'Dotknij swojej odpowiedzi.'}`
+  const opis = gra.hint ? `Każda dobra odpowiedź: <b>1 pkt</b>. <span id="czyja">${gra.gracze.length === 1 ? 'Dotknij swojej odpowiedzi.' : odKogo() === undefined ? PYTANIE : `${imie(odKogo())}, dotknij swojej odpowiedzi.`}</span>`
     : przejmij ? '<span id="przejmij">Zostało <b id="sek">5</b> s. Dobra odpowiedź: <b>1 pkt</b>.</span>'
     : ma === undefined ? 'Kto wie, niech się zgłosi.' : `Dobra odpowiedź: <b>${gra.odpadlo ? 1 : pktPierwszego()} pkt</b>. ${jedna ? kto && maTelefon(gra.gracze[ma].n) ? 'Wpisuje ją w swoim telefonie i ma jedną próbę.' : 'Wpisz ją poniżej. Jest tylko jedna próba.' : kto && maTelefon(gra.gracze[ma].n) ? 'Wpisuje ją w swoim telefonie albo mówi na głos.' : `Wpisz ją albo powiedz na głos.${gra.gracze.length > 1 ? ' Reszta też podaje swój typ, zanim odsłonicie odpowiedź.' : ''}`}`;
   // Kto odpowiada i nie ma własnego telefonu w grze, wpisuje odpowiedź tutaj.
