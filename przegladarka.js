@@ -6,16 +6,18 @@ const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platfor
 // iPhone pozwala włączać muzykę z programu tylko temu odtwarzaczowi, którego ktoś raz dotknął. Dlatego nie tworzymy nowego co rundę,
 // tylko wkładamy kolejne utwory do tego samego i kładziemy go nad miejscem #ekran.
 let pudlo = null, staly = null, gotowyStaly = null, biezacy = null, odblokowany = !IPHONE, zgodaCzujnika = null;
+let wczytany = null;   // utwór, który już raz ruszył (po reklamie) i czeka zatrzymany
 function ulozPudlo() {
   if (!pudlo) return;
   const e = biezacy && $('#ekran'), r = e?.getBoundingClientRect();
   pudlo.style.cssText = r ? `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;background:#000` : 'position:absolute;left:-9999px;top:0;width:320px;height:200px';
 }
-const usunStaly = () => { pudlo?.remove(); pudlo = staly = gotowyStaly = null; };
+const usunStaly = () => { pudlo?.remove(); pudlo = staly = gotowyStaly = wczytany = null; };
 setInterval(() => { if (biezacy) ulozPudlo(); }, 150); addEventListener('resize', ulozPudlo);
 
 zrobOdtw = (id, start, blad) => {
   const o = biezacy = {id, start, blad, od:Date.now(), swiezy:false, ruszyl:false};
+  const czeka = wczytany === id; if (!czeka) wczytany = null;
   if (!gotowyStaly) {
     pudlo = document.createElement('div'); const d = document.createElement('div'); pudlo.append(d); document.body.append(pudlo);
     gotowyStaly = new Promise(ok => {
@@ -27,7 +29,7 @@ zrobOdtw = (id, start, blad) => {
     const ten = gotowyStaly; let wstal = false; ten.then(() => { wstal = true; });
     setTimeout(() => { if (!wstal && gotowyStaly === ten) { const b = biezacy; biezacy = null; usunStaly(); b?.blad({data:'nie wstał'}); } }, 12000);
     gotowyStaly.then(() => biezacy === o ? staly.playVideo() : biezacy || staly.pauseVideo());
-  } else gotowyStaly.then(() => { if (biezacy === o) staly.loadVideoById({videoId:id, startSeconds:start}); });
+  } else gotowyStaly.then(() => { if (biezacy !== o) return; if (czeka) { staly.seekTo(start, true); staly.playVideo(); } else staly.loadVideoById({videoId:id, startSeconds:start}); });
   ulozPudlo();
   const czas = () => staly?.getCurrentTime?.() || 0;
   return {
@@ -103,12 +105,43 @@ async function probaDzwieku(moj, gotowe, proba = 1) {
   }, 200);
 }
 
+// ---------- wczytanie utworu przed odłożeniem telefonu ----------
+// YouTube może puścić długą reklamę, którą trzeba ręcznie pominąć. Dlatego utwór wczytujemy, gdy telefon jest jeszcze w ręku:
+// reklama jest na ekranie, a gdy rusza sam utwór, od razu go zatrzymujemy i chowamy.
+przygotujUtwor = (dalej, proba = 1) => {
+  if (wczytany === gra.u.id) return false;
+  pokaz(`${pasek()}<div class="srodek"><div class="centr"><h2>${czyjaKolej()}</h2><p id="stan" aria-live="polite">Przygotowuję utwór…</p></div><div id="miejsce"></div></div>${wyniki()}`);
+  klik('#wyjdz', wyjdz);
+  const moj = krok, id = gra.u.id; let ruch = Date.now(), zegar;
+  const jeszcze = film => {
+    clearInterval(zegar); if (moj !== krok) return; zamknijOdtw(); wczytany = null;
+    if (film) { pamiec.set('zepsute', [...pamiec.get('zepsute', []), id]); }
+    if (proba >= 5) return ekranGotowi('Utwór się nie wczytał. Sprawdź internet i spróbuj ponownie.', gra.kolejka.length > 0);
+    if ((film || proba > 1) && gra.kolejka.length) { zastap(); zapisz(); }
+    przygotujUtwor(dalej, proba + 1);
+  };
+  const pokazOdtw = tekst => { if (!$('#ekran')) { $('#miejsce').innerHTML = '<div id="ekran"></div>'; ulozPudlo(); } $('#stan').textContent = tekst; };
+  ladujYT().then(() => {
+    if (moj !== krok) return;
+    odtw = zrobOdtw(id, gra.start, e => jeszcze([100, 101, 150].includes(e.data)));
+    zegar = setInterval(() => {
+      if (moj !== krok) return clearInterval(zegar);
+      if (staly?.getPlayerState?.() === 1 && biezacy?.swiezy) { $('#miejsce').innerHTML = ''; ulozPudlo(); }   // rusza utwór: chowamy go, zanim widać tytuł
+      if (odtw.getPlayerState() === 1) { clearInterval(zegar); zamknijOdtw(); wczytany = id; return dalej(); }
+      if (odtw.reklama()) { ruch = Date.now(); pokazOdtw('Leci reklama YouTube. Gdy pojawi się przycisk „Pomiń”, dotknij go.'); }
+      else if (Date.now() - ruch > 45000) jeszcze(false);
+      else if (Date.now() - ruch > 12000 && staly) pokazOdtw('Dotknij odtwarzacza, żeby ruszył. Potem utwór się schowa.');
+    }, 80);
+  }, () => { if (moj === krok) ekranGotowi('Nie mogę połączyć się z YouTube. Sprawdź internet i spróbuj ponownie.'); });
+  return true;
+};
+
 // ---------- pomoc ----------
 ekranPomoc = (powrot = ekranStart) => {
   pokaz(`<div class="pasek"><b>Jak grać wspólnie?</b><button id="zpomocy">Wróć</button></div>
     <p>Ten telefon prowadzi grę i puszcza muzykę. Pozostali słuchają i zgłaszają się na głos.</p>
     <section class="pomoc"><h2>1. Przygotujcie grę</h2><p>Wybierz muzykę i wpisz graczy, a potem dotknij <b>„Zaczynamy”</b>. ${IPHONE ? 'Za pierwszym razem iPhone poprosi o zgodę na czujnik i o dotknięcie odtwarzacza.' : ''}</p></section>
-    <section class="pomoc"><h2>2. Gracie</h2><p>Połóż telefon ekranem do dołu. Muzyka ruszy sama. Gdy ktoś się zgłosi albo fragment się skończy, podnieś telefon i wpisz odpowiedź.</p></section>
+    <section class="pomoc"><h2>2. Gracie</h2><p>Najpierw może polecieć reklama YouTube: pomiń ją, gdy się da. Potem połóż telefon ekranem do dołu, a muzyka ruszy sama. Gdy ktoś się zgłosi albo fragment się skończy, podnieś telefon i wpisz odpowiedź.</p></section>
     <section class="pomoc"><h2>3. Dodaj ikonę</h2><p>${IPHONE ? 'W Safari dotknij <b>„Udostępnij”</b>, a potem <b>„Do ekranu początkowego”</b>.' : 'W menu przeglądarki wybierz dodanie do ekranu głównego.'} Gra będzie się otwierać jak aplikacja.</p></section>
     <section class="pomoc"><h2>Nie słychać muzyki?</h2><ul><li>Pogłośnij telefon i wyłącz tryb cichy.</li><li>Dotknij odtwarzacza na ekranie.</li><li>Sprawdź internet.</li></ul></section>
     <section class="pomoc"><h2>Przyciski „WIEM!” w telefonach</h2><p>Działają, gdy grę prowadzi aplikacja na telefonie z Androidem. iPhone dołącza wtedy, skanując aparatem jej kod QR.</p></section>

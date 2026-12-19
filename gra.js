@@ -10,6 +10,7 @@ const TRUD = {
 const ODLICZANIE = 5;
 const WEB = !!window.PRZEGLADARKA;   // wersja na stronie: bez telefonów-przycisków, z dodatkiem przegladarka.js
 let przedGra = dalej => dalej();   // strona pokazuje tu najpierw przygotowanie telefonu
+let przygotujUtwor = () => false;   // strona wczytuje tu utwór (i reklamę), zanim telefon zostanie odłożony; true = wróci do gry sama
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const dekada = r => r < 1980 ? 0 : Math.floor(r / 10) * 10;
@@ -326,15 +327,17 @@ function ekranGotowi(blad = '', zmiana = false) {
 const czyjaKolej = () => gra.tryb === 'kto' ? 'Kto pierwszy?' : `Teraz: ${imie((gra.nr - 1) % gra.gracze.length)}`;
 function odliczaj() { return !ust.ukryj ? puszczaj() : lezy !== null ? czekajNaPolozenie() : odliczajSekundy(); }
 function czekajNaPolozenie() {
+  if (przygotujUtwor(czekajNaPolozenie)) return;
   nadaj();
   pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span>↓</span></div>
-    <div class="centr"><h2>${czyjaKolej()}</h2><p><b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${WEB ? 'Najpierw może polecieć reklama YouTube. ' : ''}${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}</p></div></div>${wyniki()}`);
+    <div class="centr"><h2>${czyjaKolej()}</h2><p><b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}</p></div></div>${wyniki()}`);
   klik('#wyjdz', wyjdz);
   const moj = krok; let t;
   const sprawdz = v => { clearTimeout(t); if (v) t = setTimeout(() => { if (moj === krok && lezy) { pip(); puszczaj(); } }, 700); };
   naZmiane = sprawdz; sprawdz(lezy);
 }
 async function odliczajSekundy() {
+  if (przygotujUtwor(odliczajSekundy)) return;
   pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span id="licz">${ODLICZANIE}</span></div>
     <div class="centr"><h2>Ekranem do dołu!</h2><p>Na końcu fragmentu usłyszycie dwa sygnały.</p></div></div>${wyniki()}`);
   klik('#wyjdz', wyjdz);
