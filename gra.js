@@ -30,6 +30,8 @@ function pasujace() {
   const wpoz = baza.filter(u => TRUD[ust.trud].poz.includes(u.poziom));
   return {baza, wpoz};
 }
+// Zapisana gra trzyma tylko początek zapasu, więc muszą w nim być utwory z obu pul.
+const naPrzemian = (a, b) => Array.from({length:Math.max(a.length, b.length)}, (_, i) => [a[i], b[i]]).flat().filter(Boolean);
 function ulozKolejke() {
   const {baza, wpoz} = pasujace(), grane = pamiec.get('grane', []);
   // najpierw niegrane z właściwego poziomu, potem niegrane z innych, na końcu najdawniej grane
@@ -45,7 +47,7 @@ function ulozKolejke() {
   const polskie = wszystkie.filter(u => u.pl), obce = wszystkie.filter(u => !u.pl);
   const gra = tasuj([...polskie.splice(0, pl), ...obce.splice(0, zagr)]);
   // reszta to zapas na wypadek, gdyby YouTube zablokował któryś teledysk
-  return [...gra, ...(ust.pl === 100 ? polskie : ust.pl === 0 ? obce : [...polskie, ...obce])];
+  return [...gra, ...(ust.pl === 100 ? polskie : ust.pl === 0 ? obce : naPrzemian(polskie, obce))];
 }
 const naOsobe = () => ust.naOs ?? (ust.gracze.length > 4 ? 2 : 3);
 const ileRund = () => ust.tryb === 'kolej' ? naOsobe() * ust.gracze.length : ust.rundy;
