@@ -17,6 +17,9 @@ const serwer = wl => { if (!wl) { piloty.clear(); adresGry = null; } polec({co:'
 /** Kiedy telefon tej osoby połączył się ostatnio. */
 const polaczonyOd = n => [...piloty.values()].find(p => tenSam(p.n, n))?.od ?? 0;
 const maTelefon = n => [...piloty.values()].some(p => tenSam(p.n, n));
+/** Który to gracz w grze (-1 = nie ma go). */
+const nrGracza = n => gra ? gra.gracze.findIndex(g => tenSam(g.n, n)) : -1;
+let ostatniKoniec = null;   // wynik gry dla telefonów, które połączą się na ekranie końcowym
 
 function zAplikacji(w) {
   if (w.co === 'serwer') { if (adresGry !== w.adres || bladSieci !== !!w.blad) { adresGry = w.adres; kodQr = w.qr ?? ''; bladSieci = !!w.blad; odswiezSiec(); } }
@@ -36,12 +39,12 @@ function zTelefonu(id, w, t) {
     const jaki = dopiszGracza(n);
     if (!jaki) return odmow('W grze jest już 8 graczy.');
     piloty.set(id, {n:jaki, k, od:performance.now()}); polec({co:'do', id, tekst:JSON.stringify({imie:jaki})}); odswiezSiec();
-    if (gra) { const i = gra.gracze.findIndex(g => g.n === jaki); polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy?.[i] ?? ''})}); wyslijMoje(i); }
+    if (gra) { const i = nrGracza(jaki); polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy?.[i] ?? ''})}); wyslijMoje(i); }
   } else if (w.t === 'b' && piloty.has(id) && (w.r === undefined || w.r === gra?.nr)) {
     const h = Number.isFinite(w.h) ? Math.min(t, Math.max(t - 1500, w.h)) : t;
     wcisnieto(piloty.get(id).n, h);
   } else if (w.t === 'w' && piloty.has(id) && gra?.tryb === 'kto' && w.r === gra.nr) {
-    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
+    const i = nrGracza(piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
     if (gra.osobno) { if (x && (x === '—' || !gra.osobno.hinty[i])) odpowiedzOsobno(i, x); return wyslijMoje(i); }
     if (!gra.kol.includes(i) || !x) return;
     const teraz = gra.e === 'gra' && (!gra.hint || x === '—') && i === odpowiada() && !gra.wpisy[i];   // telefon mógł wysłać ją drugi raz, bo nie dostał potwierdzenia
@@ -49,14 +52,14 @@ function zTelefonu(id, w, t) {
     polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy[i] ?? ''})});
     if (teraz) ocen();
   } else if (w.t === 'h' && piloty.has(id) && gra?.osobno && w.r === gra.nr) {
-    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n); if (gra.osobno.tu !== i) wezPodpowiedz(i); wyslijMoje(i);
+    const i = nrGracza(piloty.get(id).n); if (gra.osobno.tu !== i) wezPodpowiedz(i); wyslijMoje(i);
   } else if (w.t === 'o' && piloty.has(id) && gra?.osobno && w.r === gra.nr && [0, 1, 2, 3].includes(w.i)) {
-    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), moje = gra.osobno.hinty[i]; if (moje) odpowiedzOsobno(i, moje[w.i]); wyslijMoje(i);
+    const i = nrGracza(piloty.get(id).n), moje = gra.osobno.hinty[i]; if (moje) odpowiedzOsobno(i, moje[w.i]); wyslijMoje(i);
   } else if (w.t === 'h' && piloty.has(id) && moznaPodp() && !gra.zgl && w.r === gra.nr) {
-    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
+    const i = nrGracza(piloty.get(id).n);
     if (i >= 0 && odpowiada() === i) podpowiedz();   // kto odpowiada, temu nikt inny nie odbierze 2 pkt
   } else if (w.t === 'o' && piloty.has(id) && gra?.hint && gra.e === 'gra' && w.r === gra.nr && [0, 1, 2, 3].includes(w.i)) {
-    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
+    const i = nrGracza(piloty.get(id).n);
     if (i === odpowiada() && !gra.wpisy[i]) { gra.wpisy[i] = gra.hint[w.i]; ocen(); }   // wybiera tylko osoba, która się zgłosiła, raz
   }
 }
@@ -65,7 +68,7 @@ const moznaPodp = () => gra?.e === 'gra' && gra.tryb === 'kto' && !gra.osobno &&
 /** „Każdy odpowiada sam”: mówi telefonowi gracza tylko o nim: jego 4 podpowiedzi, ile mu zostało i co wysłał. */
 function wyslijMoje(i) {
   const o = gra?.osobno, n = gra?.gracze[i]?.n; if (!o || !n) return;
-  for (const [id, p] of piloty) if (p.n === n) polec({co:'do', id, tekst:JSON.stringify({moje:{r:gra.nr, podp:o.hinty[i] ?? null, zost:zostaloPodp(i), x:o.odp[i] ?? null}})});
+  for (const [id, p] of piloty) if (tenSam(p.n, n)) polec({co:'do', id, tekst:JSON.stringify({moje:{r:gra.nr, podp:o.hinty[i] ?? null, zost:zostaloPodp(i), x:o.odp[i] ?? null}})});
 }
 /** Dodaje gracza (albo znajduje istniejącego o tym imieniu) i zwraca jego imię; null = brak miejsca. */
 function dopiszGracza(n) {
@@ -80,7 +83,7 @@ function dopiszGracza(n) {
 /** Naciśnięcie przycisku. Pierwsze od razu ucisza muzykę, a o kolejności decyduje chwila naciśnięcia. */
 function wcisnieto(n, h) {
   if (!gra || gra.tryb !== 'kto' || !gra.akt || gra.hint) return;
-  const i = gra.gracze.findIndex(g => g.n === n);
+  const i = nrGracza(n);
   if (i < 0 || gra.kol.includes(i) || odpowiada() !== undefined) return;   // ktoś już odpowiada: reszta ma blokadę
   gra.zgl ??= [];
   if (gra.zgl.some(z => z.i === i)) return;
@@ -102,6 +105,7 @@ const listaOdpowiedzi = () => gra.osobno ? Object.entries(gra.osobno.odp).map(([
   : gra.kol.filter(i => gra.wpisy[i]).map(i => [gra.gracze[i].n, gra.wpisy[i] === '—' ? '' : gra.wpisy[i], gra.trafni.includes(i)]);
 /** Wysyła stan gry do wszystkich telefonów-przycisków. */
 function nadaj(koniec) {
+  if (koniec) ostatniKoniec = koniec;
   if (!port || ust.tryb !== 'kto') return;
   const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.slice(g.odpadlo).map(i => g.gracze[i].n) : [],
     out:g ? g.kol.slice(0, g.odpadlo).map(i => g.gracze[i].n) : [], dogr:g?.dogr || undefined, ms:g?.dogr && g.okno && g.akt && g.e === 'gra' ? Math.max(0, g.okno - performance.now()) : undefined,
@@ -116,7 +120,8 @@ function nadaj(koniec) {
 function odswiezSiec() {
   rysujListe(); rysujSiec(); $('#gracze')?.dispatchEvent(new Event('zmiana'));
   if (gra && $('.wyniki')) $('.wyniki').outerHTML = wyniki();
-  odswiezOsobno(); odswiezBlokade(); if (!$('#jeszcze')) nadaj();
+  odswiezOsobno(); odswiezBlokade();
+  if (!$('#jeszcze')) nadaj(); else if (ostatniKoniec && ust.tryb === 'kto') polec({co:'wszyscy', tekst:JSON.stringify(ostatniKoniec)});
 }
 // Adres zmienia się po włączeniu Wi-Fi albo hotspotu, więc na ekranie startowym i w ustawieniach sprawdzamy go co kilka sekund.
 setInterval(() => { if (port && !gra && ust.tryb === 'kto' && ($('#lista') || $('#gotowe')) && !document.hidden) polec({co:'serwer', wl:true}); }, 3000);

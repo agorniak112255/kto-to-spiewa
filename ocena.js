@@ -26,7 +26,7 @@ function odleglosc(a, b) {
   if (a === b) return 0;
   const x = sluch(a), y = sluch(b), w1 = wolno(Math.min(a.length, b.length)), w2 = Math.max(0, wolno(Math.min(x.length, y.length)) - 1);
   const d = Math.abs(a.length - b.length) > w1 ? Infinity : roznice(a, b), s = Math.abs(x.length - y.length) > w2 ? Infinity : roznice(x, y);
-  return Math.min(d <= w1 ? d : Infinity, s <= w2 ? s + .5 : Infinity);
+  return Math.min(d <= w1 && (d < 2 || a[0] === b[0]) ? d : Infinity, s <= w2 ? s + .5 : Infinity);   // dwie literówki i inna pierwsza litera: „polska” to nie Bovska
 }
 const czlony = w => [w, ...w.split(/ (?:&|i|feat\.|ft\.|x|\+) |, /)].filter((x, i, t) => x && t.indexOf(x) === i);
 /** Jak blisko całej nazwy jest wpis (0 = dokładnie). Kolejność słów i odstępy nie mają znaczenia. */
@@ -48,13 +48,22 @@ function dobraOdpowiedz(wpis, wykonawca) {
   const cel = czlony(wykonawca).map(slowa), swoi = osoby(wykonawca);
   const inni = wykonawcyLista.filter(x => x.n !== wykonawca && ![...x.o].some(o => swoi.has(o)));
   const blisko = c => Math.min(...c.map(n => calaNazwa(w, n))), d = blisko(cel);
+  const dokl = w.join('').length >= 3 && cel.some(n => n.length > w.length && czescNazwy(w, n, true));
+  // Kawałek nazwy wpisany bez błędu („gaga”, „winehouse”) wygrywa z podobną cudzą nazwą („Gala”, „Lifehouse”), jeśli nikt inny
+  // nie ma tego słowa (także w liczbie mnogiej/pojedynczej). Nazwisko może się powtarzać („mars” – 30 Seconds to Mars),
+  // byle nie w nazwie bliskiej wpisowi („smith” – The Smiths, „jackson” – The Jackson 5, „williams” – will.i.am).
+  const tenSam = (a, b) => a === b || a === b + 's' || b === a + 's';
+  const nazwisko = w.length === 1 && cel.some(n => n.length > 1 && n.length <= 3 && n.at(-1) === w[0] && w[0].length > 3);
+  if (dokl && !inni.some(x => x.c.some(n => w.every(a => n.some(b => tenSam(a, b))) && (!nazwisko || calaNazwa(w, n) < Infinity)))) return true;
   if (inni.some(x => { const i = blisko(x.c); return i < d; })) return false;   // to raczej nazwa kogoś innego
   if (d < Infinity) return true;
   if (w.join('').length < 3) return false;
   const pasuje = cel.filter(n => n.length > w.length && czescNazwy(w, n));
   if (!pasuje.length) return false;
-  // Samo nazwisko wystarczy. Inny kawałek nazwy tylko wtedy, gdy nie pasuje do nikogo innego z listy („Black” to za mało).
+  if (!dokl && inni.some(x => x.c.some(n => czescNazwy(w, n, true)))) return false;   // „black” to dokładnie Black Sabbath, nie Aloe Blacc
+  // Samo nazwisko wystarczy. Inny kawałek nazwy tylko wtedy, gdy nie pasuje do nikogo innego z listy („Black” to za mało),
+  // a krótki („rock” to nie Rick Astley) – tylko bez literówki.
   if (pasuje.some(n => n.length <= 3 && n.at(-1).length > 3 && w.some(x => odleglosc(x, n.at(-1)) <= 1))) return true;
-  const dokl = pasuje.some(n => czescNazwy(w, n, true));
+  if (!dokl && w.some(x => x.length < 5)) return false;
   return !inni.some(x => x.c.some(n => czescNazwy(w, n, dokl)));
 }
