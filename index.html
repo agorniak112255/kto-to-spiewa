@@ -62,13 +62,18 @@ button.wyniki{width:100%;border-width:2px 0 0;border-radius:0;background:none;mi
 .wynik h2{font-size:30px}.wynik ul{list-style:none;margin:8px 0 0;padding:0;overflow-wrap:anywhere}#popraw{margin-top:11px}
 .kto{padding:2px 0 12px 14px;border-left:4px solid var(--linia);margin-left:8px}
 .troje{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}.troje button{overflow-wrap:anywhere}
-dialog{border:2px solid var(--linia);border-radius:16px;background:var(--papier);color:inherit;width:min(440px,calc(100vw - 32px));padding:20px}dialog::backdrop{background:#1e1a17b3}
+dialog{border:2px solid var(--linia);border-radius:16px;background:var(--papier);color:var(--tusz);width:min(440px,calc(100vw - 32px));padding:20px}dialog::backdrop{background:#1e1a17b3}
 .punkty{display:grid;grid-template-columns:1fr 52px 44px 52px;gap:9px;align-items:center;margin:14px 0}.punkty span{overflow-wrap:anywhere}.punkty b{text-align:center;font-size:21px}.punkty button{padding:0}
 .startowy{gap:13px}.startowy h1{font-size:44px}.ustaw{gap:16px}.startowy .dol,.ustaw .dol{margin-top:auto}
 #lista{display:grid;gap:8px}.wiersz{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:7px 14px;line-height:1.3}.wiersz span{min-width:0}
 .wiersz small,.wiersz em{display:block;font-weight:400;font-size:14px;font-style:normal}.wiersz small{color:var(--szary)}.wiersz b{font-size:18px}.wiersz b,.wiersz em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.wiersz i{font-style:normal;font-size:28px;line-height:1}
 .linki{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:12px}#wersja p:empty{display:none}.link{border:0;background:none;text-decoration:underline;min-height:40px;padding:4px 0;font-size:15px}
 .ustaw .wyb:not(.trud){min-height:46px;padding:7px 12px}.ustaw .wyb.obs{padding:0 10px}.ustaw .ciasno{margin-top:8px}.ustaw .ciasno .wyb{padding:7px 2px}.trzy{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trzy .wyb.wyb{padding:7px 2px}
+html.tusz,html.tusz body{background:var(--tusz);color:#fff}html.czer,html.czer body{background:var(--czerwony);color:#fff}html.miod,html.miod body{background:var(--miod)}html.mor,html.mor body{background:var(--morski);color:#fff}
+html:is(.tusz,.czer,.miod,.mor) button,html:is(.tusz,.czer,.miod,.mor) input{color:var(--tusz)}html:is(.tusz,.czer,.miod,.mor) .glowny{color:#fff}html:is(.tusz,.czer,.mor) main .cichy{color:inherit}html.mor .glowny{background:var(--miod);color:var(--tusz)}html:is(.tusz,.czer,.miod,.mor) button.wyniki{color:inherit;border-color:currentColor}html:is(.tusz,.czer,.miod,.mor) button.wyniki i{color:inherit}html:is(.tusz,.czer,.miod,.mor) button:disabled{opacity:.6}
+.wielki{font:800 clamp(44px,17vw,84px)/1 "sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;overflow-wrap:anywhere;margin:6px 0}.wielki.zle{font-size:clamp(72px,28vw,130px)}.zloty{color:var(--miod)}.czerwony{color:var(--czerwony)}
+.wiekszy{font-size:20px}.podany{font-size:clamp(34px,13vw,62px);overflow-wrap:anywhere;margin:10px 0}.licznik{font:800 96px/1 "sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif}.licznik.maly{font-size:46px;margin-top:8px}.klodka{width:70px;height:70px;margin-bottom:12px}.bledy{list-style:none;margin:14px 0 0;padding:0;font-size:19px;overflow-wrap:anywhere}
+.opcje input{width:100%;border:2px solid var(--linia);border-radius:12px;background:var(--karta);padding:10px 14px;min-height:54px}
 @media (max-height:800px){main.startowy{padding-top:12px;gap:9px}.startowy h1{font-size:34px}.startowy .wiersz{padding:5px 14px}#lista{gap:6px}.startowy .wiersz span{display:grid;grid-template-columns:74px 1fr;column-gap:8px}.startowy .wiersz small{grid-row:1/3;align-self:center}.startowy .wiersz b,.startowy .wiersz em{grid-column:2}.startowy .wiersz b{font-size:16px}.ustaw{gap:12px}.ustaw h2{font-size:30px}.ustaw h3{margin-bottom:6px}.ustaw .wyb:not(.trud){min-height:42px}.qr{width:min(100%,180px)}.startowy .glowny,.ustaw .glowny{min-height:54px}}
 @media (prefers-reduced-motion:no-preference){.winyl.kreci{animation:k 2.4s linear infinite}.winyl.kreci span{animation:k 2.4s linear infinite reverse}@keyframes k{to{transform:rotate(1turn)}}}
 main{min-height:100dvh;padding-top:calc(16px + env(safe-area-inset-top))}.dol{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
@@ -80,10 +85,10 @@ button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 <body>
 <main id="m"></main>
 <script>var PRZEGLADARKA = true;</script>
-<script src="utwory.js?v=ae7d7c94"></script>
-<script src="siec.js?v=0d8fbf37"></script>
+<script src="utwory.js?v=2c967287"></script>
+<script src="siec.js?v=1a9e3b24"></script>
 <script src="ocena.js?v=164dfe96"></script>
-<script src="gra.js?v=abea9a7d"></script>
-<script src="przegladarka.js?v=0efdea4d"></script>
+<script src="gra.js?v=23a16d3f"></script>
+<script src="przegladarka.js?v=d435e5d3"></script>
 </body>
 </html>

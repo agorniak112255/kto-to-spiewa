@@ -125,6 +125,7 @@ przygotujUtwor = (dalej, proba = 1) => {
   const moj = krok, id = gra.u.id; let ruch = Date.now(), zegar;
   const jeszcze = film => {
     clearInterval(zegar); if (moj !== krok) return; zamknijOdtw(); wczytany = null;
+    if (gra.dogr) return proba < 3 ? przygotujUtwor(dalej, proba + 1) : ekranOdpowiedz();   // w dogrywce nie wolno podmienić utworu
     if (film) { pamiec.set('zepsute', [...pamiec.get('zepsute', []), id]); }
     if (proba >= 5) return ekranGotowi('Utwór się nie wczytał. Sprawdź internet i spróbuj ponownie.', gra.kolejka.length > 0);
     if ((film || proba > 1) && gra.kolejka.length) { zastap(); zapisz(); }
@@ -142,7 +143,7 @@ przygotujUtwor = (dalej, proba = 1) => {
       else if (Date.now() - ruch > 45000) jeszcze(false);
       else if (Date.now() - ruch > 12000 && staly) pokazOdtw('Dotknij odtwarzacza, żeby ruszył. Potem utwór się schowa.');
     }, 80);
-  }, () => { if (moj === krok) ekranGotowi('Nie mogę połączyć się z YouTube. Sprawdź internet i spróbuj ponownie.'); });
+  }, () => { if (moj === krok) gra.dogr ? ekranOdpowiedz() : ekranGotowi('Nie mogę połączyć się z YouTube. Sprawdź internet i spróbuj ponownie.'); });
   return true;
 };
 
@@ -192,7 +193,7 @@ ekranPomoc = (powrot = ekranStart) => {
   pokaz(`<div class="pasek"><b>Jak grać wspólnie?</b><button id="zpomocy">Wróć</button></div>
     <p>Ten telefon prowadzi grę i puszcza muzykę. Pozostali słuchają i zgłaszają się na głos.</p>
     <section class="pomoc"><h2>1. Przygotujcie grę</h2><p>Wybierz muzykę i wpisz graczy, a potem dotknij <b>„Zaczynamy”</b>. ${IPHONE ? 'Za pierwszym razem iPhone poprosi o zgodę na czujnik i o dotknięcie odtwarzacza.' : ''}</p></section>
-    <section class="pomoc"><h2>2. Gracie</h2><p>Najpierw może polecieć reklama YouTube: pomiń ją, gdy się da. Potem połóż telefon ekranem do dołu, a muzyka ruszy sama. Dwa szybkie sygnały oznaczają koniec fragmentu.</p><p>Przy zasadach „Kto pierwszy” podniesienie telefonu w trakcie muzyki to <b>„WIEM!”</b> osoby, która go obsługuje. Gdy zawołał ktoś inny, dotknij „To nie ja” i wybierz jego imię.</p><p>Kto bierze podpowiedź po zgłoszeniu się, ma ich <b>2 na całą grę</b>. Gdy nikt się nie zgłosi do końca fragmentu, podpowiedź jest darmowa.</p><p>W „Zasadach” możecie włączyć <b>przejęcie pytania</b>: gdy ktoś odpowie źle, pozostali mają 5 sekund, żeby się zgłosić. Dotknij imienia osoby, która zawołała pierwsza.</p></section>
+    <section class="pomoc"><h2>2. Gracie</h2><p>Najpierw może polecieć reklama YouTube: pomiń ją, gdy się da. Potem połóż telefon ekranem do dołu, a muzyka ruszy sama. Dwa szybkie sygnały oznaczają koniec fragmentu.</p><p>Przy zasadach „Kto pierwszy” podniesienie telefonu w trakcie muzyki to <b>„WIEM!”</b> osoby, która go obsługuje. Gdy zawołał ktoś inny, dotknij „To nie ja” i wybierz jego imię.</p><p>Kto bierze podpowiedź po zgłoszeniu się, ma ich <b>2 na całą grę</b>. Gdy nikt się nie zgłosi do końca fragmentu, podpowiedź jest darmowa.</p><p>Przy zasadach „Kto pierwszy” każdy ma jedną próbę i <b>30 sekund</b> na odpowiedź. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p></section>
     <section class="pomoc"><h2>3. Dodaj ikonę</h2><p>${IPHONE ? 'W Safari dotknij <b>„Udostępnij”</b>, a potem <b>„Do ekranu początkowego”</b>.' : 'W menu przeglądarki wybierz dodanie do ekranu głównego.'} Gra będzie się otwierać jak aplikacja.</p></section>
     <section class="pomoc"><h2>Nie słychać muzyki?</h2><ul><li>Pogłośnij telefon i wyłącz tryb cichy.</li><li>Dotknij odtwarzacza na ekranie.</li><li>Sprawdź internet.</li></ul></section>
     <section class="pomoc"><h2>Przyciski „WIEM!” w telefonach</h2><p>Działają, gdy grę prowadzi aplikacja na telefonie z Androidem. iPhone dołącza wtedy, skanując aparatem jej kod QR.</p></section>

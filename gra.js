@@ -73,7 +73,8 @@ function opcje(u) {
   const ocena = x => (!x.pl === !u.pl ? 8 : 0) + (x.gatunek === u.gatunek ? 6 : 0) + (x.glos === u.glos ? 3 : 0) - Math.abs(x.rok - u.rok) / 5;
   const swoi = osoby(u.wykonawca), wyk = new Map();
   for (const x of UTWORY) { const o = ocena(x); if (!(wyk.get(x.wykonawca) >= o)) wyk.set(x.wykonawca, o); }
-  const kand = [...wyk].filter(([w]) => ![...osoby(w)].some(o => swoi.has(o))).map(([w, o]) => [w, o + Math.random() * 4]).sort((a, b) => b[1] - a[1]);
+  const ten = uprosc(u.wykonawca);   // „happysad” i „Happysad” to jeden zespół
+  const kand = [...wyk].filter(([w]) => uprosc(w) !== ten && ![...osoby(w)].some(o => swoi.has(o))).map(([w, o]) => [w, o + Math.random() * 4]).sort((a, b) => b[1] - a[1]);
   return tasuj([u.wykonawca, ...kand.slice(0, 3).map(x => x[0])]);
 }
 
@@ -85,7 +86,7 @@ const ukrywamy = () => ust.ukryj && lezy !== null;
 // Prowadzący nie może mieć przycisku na ekranie obok teledysku, bo zobaczyłby wykonawcę. Jego „WIEM!” to obrócenie telefonu ekranem do góry.
 // Gdy ktoś inny zawołał na głos, prowadzący wycofuje się przyciskiem „To nie ja”.
 const prowadzacy = () => gra.gracze.findIndex(g => g.obs);
-const obrotToWiem = () => gra.tryb === 'kto' && !gra.hint && prowadzacy() >= 0 && !maTelefon(gra.gracze[prowadzacy()].n);
+const obrotToWiem = () => gra.tryb === 'kto' && !gra.hint && prowadzacy() >= 0 && !gra.kol.includes(prowadzacy()) && !maTelefon(gra.gracze[prowadzacy()].n);
 
 // ---------- dźwięki i YouTube ----------
 let ac;
@@ -130,6 +131,7 @@ async function graj(u, start, sek) {
       // przy telefonie ekranem do dołu słychać, że gra nadal czeka na YouTube
       if (od === null && sek !== null && Date.now() - t0 > pikniecia * 5000) { pikniecia++; pip(440, .08); }
       let t = 0, stan = -1; try { t = odtw.getCurrentTime() || 0; stan = odtw.getPlayerState(); } catch {}
+      if (od !== null && sek !== null && t > od) gra.poz = t;   // dogrywka gra dalej od tego miejsca
       if (od === null) {
         if (stan === 1 && t >= start) { od = t; const s = $('#stan'); if (s) s.textContent = 'Gra! Słuchajcie.'; if (sek === null) koniec(ok, 'gra'); else ruszylo(); }
         else if (Date.now() - t0 > 45000) koniec(zle, 'brak odpowiedzi');
@@ -140,7 +142,9 @@ async function graj(u, start, sek) {
 }
 
 // ---------- ekrany ----------
-function pokaz(html) { krok++; naZmiane = null; zamknijOdtw(); $('#m').className = ''; $('#m').innerHTML = html; scrollTo(0, 0); }
+/** Kolor całego ekranu: tusz = blokada, czer = źle, miod = dogrywka, mor = dobrze, pusty = zwykły papier. */
+function barwa(k = '') { document.documentElement.className = k; const t = $('meta[name=theme-color]'); if (t) t.content = {tusz:'#1e1a17', czer:'#c93224', miod:'#f0b429', mor:'#1b6a66'}[k] || '#f7ecd8'; }
+function pokaz(html, kolor = '') { krok++; naZmiane = null; zamknijOdtw(); barwa(kolor); $('#m').className = ''; $('#m').innerHTML = html; scrollTo(0, 0); }
 const klik = (s, f) => document.querySelectorAll(s).forEach(b => b.onclick = () => f(b));
 const wyb = (grupa, wart, napis, on = false, kl = '') => `<button class="wyb ${kl}" data-${grupa}="${wart}" aria-pressed="${on}">${napis}</button>`;
 
@@ -152,7 +156,7 @@ function wiersze() {
   const w = {
     muzyka: ['Muzyka', g.join(', ') || 'Nie wybrano gatunku', `${mieszanka}, ${lata.length === DEKADY.length ? 'wszystkie lata' : lata.join(', ') || 'nie wybrano lat'}`],
     trudnosc: ['Trudność', TRUD[ust.trud].n, TRUD[ust.trud].opis],
-    zasady: ['Zasady', ust.tryb === 'kto' ? `Kto pierwszy, ${ust.rundy} rund` : `Po kolei, ${naOsobe()} rundy na osobę`, ust.przejecie ? 'Pytanie można przejąć w 5 sekund' : ''],
+    zasady: ['Zasady', ust.tryb === 'kto' ? `Kto pierwszy, ${ust.rundy} rund` : `Po kolei, ${naOsobe()} rundy na osobę`, ust.tryb === 'kto' ? 'Po złej odpowiedzi 5 sekund dogrywki' : ust.przejecie ? 'Pytanie można przejąć w 5 sekund' : ''],
     gracze: ['Gracze', imiona.join(', '), ust.obs === null || !imiona[ust.obs] ? '' : `Obsługuje ${imiona[ust.obs]}, ${ust.ukryj ? 'nie widzi utworu' : 'widzi utwór'}`],
   };
   if (port) w.telefony = ust.tryb !== 'kto' ? ['Telefony graczy', 'Wyłączone', 'Dotknij, żeby zrobić z nich przyciski']
@@ -210,7 +214,8 @@ function ekranUst(co) {
         ${port ? '<button id="pokazkod">Pokaż kod QR dla graczy</button>' : ''}</div>
       <section id="r-kolej"><h3>Rundy na osobę</h3><div class="rzad rowno">${[2, 3, 4].map(n => wyb('o', n, n)).join('')}</div></section>
       <section id="r-kto"><h3>Liczba rund</h3><div class="rzad rowno">${[5, 10, 15, 20].map(n => wyb('r', n, n)).join('')}</div></section>
-      <section><h3>Gdy ktoś nie zgadnie</h3><div class="opcje">
+      <section id="r-dogr"><h3>Gdy ktoś nie zgadnie</h3><p>Odpowiada tylko ten, kto się zgłosił. Ma na to 30 sekund. Po złej odpowiedzi jest jedna dogrywka: <b>5 sekund muzyki</b> dla pozostałych, za 1 pkt.</p></section>
+      <section id="r-prz"><h3>Gdy ktoś nie zgadnie</h3><div class="opcje">
         <button class="wyb trud" data-j="0">Bez przejmowania<small>Prowadzący od razu odsłania odpowiedź.</small></button>
         <button class="wyb trud" data-j="1">Przejęcie pytania<small>Pozostali mają 5 sekund, żeby się zgłosić. Za 1 pkt, każdy ma jedną próbę.</small></button></div></section>`,
     gracze: () => `<p class="cichy">Zaznacz „Obsługuje” przy osobie, która trzyma ten telefon. Jeśli ona nie gra, nie zaznaczaj nikogo.</p>
@@ -257,7 +262,7 @@ function ekranUst(co) {
     podpisObs();
     document.querySelectorAll('.wyb').forEach(b => { const d = b.dataset;
       b.setAttribute('aria-pressed', d.j ? ust.przejecie === (d.j === '1') : d.obs ? ust.obs === +d.obs : d.g ? ust.gatunki.includes(d.g) : d.d ? ust.dekady.includes(+d.d) : d.p ? ust.pl === +d.p : d.u ? ust.ukryj === (d.u === '1') : d.t ? ust.trud === d.t : d.z ? ust.tryb === d.z : d.o ? naOsobe() === +d.o : ust.rundy === +d.r); });
-    if (co === 'zasady') { $('#r-kolej').hidden = ust.tryb !== 'kolej'; $('#r-kto').hidden = ust.tryb !== 'kto'; if ($('#pokazkod')) $('#pokazkod').hidden = ust.tryb !== 'kto'; }
+    if (co === 'zasady') { $('#r-kolej').hidden = $('#r-prz').hidden = ust.tryb !== 'kolej'; $('#r-kto').hidden = $('#r-dogr').hidden = ust.tryb !== 'kto'; if ($('#pokazkod')) $('#pokazkod').hidden = ust.tryb !== 'kto'; }
     rysujSiec(); rysujIle(); pamiec.set('ust2', ust);
   }
   odswiez();
@@ -277,9 +282,15 @@ function nastepna() {
 }
 function nowaRunda() { zeruj(); zapisz(); ust.ukryj && lezy !== null ? czekajNaPolozenie() : ekranGotowi(); }
 /** Czyści zgłoszenia. W trybie „po kolei” pierwszeństwo ma od razu osoba, której jest runda. */
-function zeruj() { gra.wpisy = {}; gra.obrot = false; gra.odpadlo = 0; gra.okno = null; gra.e = 'cisza'; gra.akt = false; gra.zgl = null; gra.kto = null; gra.kol = gra.tryb === 'kolej' ? [(gra.nr - 1) % gra.gracze.length] : []; }
+function zeruj() { gra.wpisy = {}; gra.obrot = false; gra.odpadlo = 0; gra.dogr = false; gra.pkt1 = null; gra.limit = null; gra.zle = null; gra.punkty = {}; gra.okno = null; gra.e = 'cisza'; gra.akt = false; gra.zgl = null; gra.kto = null; gra.kol = gra.tryb === 'kolej' ? [(gra.nr - 1) % gra.gracze.length] : []; }
 /** Muzyka ruszyła: od teraz działają przyciski w telefonach graczy. */
-function ruszylo() { gra.e = 'gra'; gra.akt = true; nadaj(); }
+function ruszylo() {
+  gra.e = 'gra'; gra.akt = true; gra.okno = gra.dogr ? performance.now() + DOGRYWKA * 1000 : null; nadaj();
+  if (gra.dogr) odliczDogrywke(krok);
+}
+/** Punkty za trwającą rundę widać od razu, ale na stałe dopisujemy je dopiero przy przejściu dalej, bo prowadzący może poprawić ocenę. */
+const punktow = (g, i) => Math.max(0, g.p + (gra.punkty?.[i] || 0));
+function dolicz() { for (const [i, p] of Object.entries(gra.punkty || {})) gra.gracze[i].p = Math.max(0, gra.gracze[i].p + p); gra.punkty = {}; }
 
 // ---------- zapis gry ----------
 function zapisz() {
@@ -302,7 +313,7 @@ function wezUtwor() {
   // YouTube od razu wydaje tylko pierwszą minutę; dalsze miejsca ładują się bardzo długo albo wcale. Po 20 s zwykle już ktoś śpiewa.
   // Zostaje też miejsce na drugi, dalszy fragment.
   const kon = Math.min(55, d - 10), s = gra.t.s;
-  gra.start = Math.round(20 + Math.random() * Math.max(0, kon - 2 * s - 20)); gra.start2 = Math.min(gra.start + s, kon - s); gra.hint = null; gra.typy = {};
+  gra.start = Math.round(20 + Math.random() * Math.max(0, kon - 2 * s - 20)); gra.start2 = Math.min(gra.start + s, kon - s); gra.hint = null; gra.typy = {}; gra.poz = null;
 }
 /** Podmienia utwór na zapasowy z tej samej puli (polski na polski), żeby zachować mieszankę. */
 function zastap() {
@@ -311,14 +322,14 @@ function zastap() {
   wezUtwor();
 }
 const pasek = () => `<div class="pasek"><b>Runda ${gra.nr} z ${gra.rundy}</b><button id="wyjdz">Zakończ grę</button></div>`;
-const wyniki = () => `<button class="wyniki" onclick="poprawWynik()">${gra.gracze.map(g => `<span>${esc(g.n)}${g.obs ? ' (obsługuje)' : ''} <b>${g.p}</b></span>`).join('')}<i>Popraw</i></button>`;
-const pktPierwszego = () => gra.hint ? 1 : 2;
+const wyniki = () => `<button class="wyniki" onclick="poprawWynik()">${gra.gracze.map((g, i) => `<span>${esc(g.n)}${g.obs ? ' (obsługuje)' : ''} <b>${punktow(g, i)}</b></span>`).join('')}<i>Popraw</i></button>`;
+const pktPierwszego = () => gra.hint || gra.dogr ? 1 : 2;
 const imie = i => esc(gra.gracze[i].n);
 function poprawWynik() {
   if (odtw) return;   // nic nie może zasłaniać odtwarzacza
   const d = document.createElement('dialog'); document.body.append(d);
-  const rysuj = () => { d.innerHTML = `<h2>Popraw wynik</h2><div class="punkty">${gra.gracze.map((g, i) => `<span>${esc(g.n)}</span><button data-m="${i}" aria-label="Odejmij punkt: ${esc(g.n)}">−</button><b>${g.p}</b><button data-pl="${i}" aria-label="Dodaj punkt: ${esc(g.n)}">+</button>`).join('')}</div><button class="glowny" id="gotowe">Gotowe</button>`;
-    const o = (s, v) => d.querySelectorAll(`[data-${s}]`).forEach(b => b.onclick = () => { const g = gra.gracze[b.dataset[s]]; g.p = Math.max(0, g.p + v); rysuj(); });
+  const rysuj = () => { d.innerHTML = `<h2>Popraw wynik</h2><div class="punkty">${gra.gracze.map((g, i) => `<span>${esc(g.n)}</span><button data-m="${i}" aria-label="Odejmij punkt: ${esc(g.n)}">−</button><b>${punktow(g, i)}</b><button data-pl="${i}" aria-label="Dodaj punkt: ${esc(g.n)}">+</button>`).join('')}</div><button class="glowny" id="gotowe">Gotowe</button>`;
+    const o = (s, v) => d.querySelectorAll(`[data-${s}]`).forEach(b => b.onclick = () => { const i = b.dataset[s], g = gra.gracze[i]; g.p = Math.max(-(gra.punkty?.[i] || 0), g.p + v); rysuj(); });
     o('m', -1); o('pl', 1); d.querySelector('#gotowe').onclick = () => d.close(); };
   d.onclose = () => { d.remove(); if (gra) { $('.wyniki').outerHTML = wyniki(); zapiszWynik(); nadaj(); } };
   rysuj(); d.showModal();
@@ -341,7 +352,9 @@ function odliczaj() { return !ust.ukryj ? puszczaj() : lezy !== null ? czekajNaP
 function czekajNaPolozenie() {
   if (przygotujUtwor(czekajNaPolozenie)) return;
   nadaj();
-  pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span>↓</span></div>
+  if (gra.dogr) pokaz(`${pasek()}<div class="srodek centr"><h2 class="wielki">Dogrywka!</h2><p class="wiekszy">Obróć telefon <b>ekranem do dołu</b>. Muzyka ruszy sama na 5 sekund.</p>
+    <p class="wiekszy">${obrotToWiem() ? 'Wiesz? Obróć go z powrotem.' : 'Dwa szybkie sygnały oznaczają koniec.'}${bezTelefonu().some(i => !gra.gracze[i].obs) ? ` Gdy ktoś zawoła na głos, też obróć telefon${obrotToWiem() ? ' i dotknij „To nie ja”' : ''}.` : ''}</p></div>${wyniki()}`, 'miod');
+  else   pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span>↓</span></div>
     <div class="centr"><h2>${czyjaKolej()}</h2><p>${obrotToWiem() ? '<b>Obróć telefon ekranem do dołu.</b> Możesz trzymać go w ręce. Muzyka ruszy sama.</p><p style="margin-top:12px"><b>Gdy wiesz, obróć go z powrotem:</b> to Twoje „WIEM!”. Dwa szybkie sygnały oznaczają koniec fragmentu.' + (gra.gracze.some(g => !g.obs && !maTelefon(g.n)) ? ' Gdy ktoś zawoła na głos, też obróć telefon i dotknij „To nie ja”.' : '') : `<b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie. ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}`}</p></div></div>${wyniki()}`);
   klik('#wyjdz', wyjdz);
   const moj = krok; let t;
@@ -351,14 +364,14 @@ function czekajNaPolozenie() {
 async function odliczajSekundy() {
   if (przygotujUtwor(odliczajSekundy)) return;
   pokaz(`${pasek()}<div class="srodek"><div class="winyl kreci"><span id="licz">${ODLICZANIE}</span></div>
-    <div class="centr"><h2>Ekranem do dołu!</h2><p>Na końcu fragmentu usłyszycie dwa sygnały.</p></div></div>${wyniki()}`);
+    <div class="centr"><h2>${gra.dogr ? 'Dogrywka! ' : ''}Ekranem do dołu!</h2><p>${gra.dogr ? 'Muzyka zagra 5 sekund.' : 'Na końcu fragmentu usłyszycie dwa sygnały.'}</p></div></div>${wyniki()}`, gra.dogr ? 'miod' : '');
   klik('#wyjdz', wyjdz);
   const moj = krok;
   for (let i = ODLICZANIE; i > 0; i--) { $('#licz').textContent = i; pip(); await new Promise(r => setTimeout(r, 1000)); if (moj !== krok) return; }
   return puszczaj();
 }
 async function puszczaj() {
-  pokaz(`${pasek()}<div id="ekran"></div><p id="stan" class="centr" aria-live="polite">Ładuję utwór…</p>${wyniki()}`);
+  pokaz(`${pasek()}${gra.dogr ? '<div class="centr"><h2>Dogrywka!</h2><div class="licznik" id="sek">5</div></div>' : ''}<div id="ekran"></div><p id="stan" class="centr" aria-live="polite">Ładuję utwór…</p>${wyniki()}`, gra.dogr ? 'miod' : '');
   klik('#wyjdz', wyjdz);
   const teraz = krok;
   if (ukrywamy()) naZmiane = v => {   // ktoś podniósł telefon: odtwarzacz znika od razu, zanim widać ekran
@@ -368,6 +381,11 @@ async function puszczaj() {
       if (teraz !== krok) return;
       if (zagralo && !gra.zgl && obrotToWiem()) return zglosProwadzacego();
       zamknijOdtw(); setTimeout(() => pip(330, .3), 40);   // najpierw znika obraz, dopiero potem reszta
+      if (gra.dogr) {
+        if (gra.zgl) return;
+        if (zagralo && bezTelefonu().length) return ekranKtoDogrywka();
+        gra.e = 'cisza'; gra.akt = false; gra.okno = null; return czekajNaPolozenie();   // nikt nie mógł zawołać na głos, więc to pomyłka
+      }
       zagralo ? gra.zgl || ekranZgaduj(gra.tryb === 'kto' ? '' : 'Telefon został podniesiony, więc fragment się przerwał.') : ekranGotowi('Telefon został podniesiony, zanim ruszyła muzyka.');
     };
     if (WEB) return reszta();
@@ -375,12 +393,13 @@ async function puszczaj() {
   };
   for (let proba = 1; ; proba++) {
     try {
-      if (await graj(gra.u, gra.start, gra.t.s) !== 'koniec' || gra.zgl) return;
+      if (await graj(gra.u, gra.start, gra.dogr ? DOGRYWKA : gra.t.s) !== 'koniec' || gra.zgl) return;
       pip(880, .18); setTimeout(() => pip(880, .3), 260);
-      return ekranZgaduj();
+      return gra.dogr ? koniecDogrywki() : ekranZgaduj();
     } catch (e) {
       if (teraz !== krok) return;
       zamknijOdtw();
+      if (gra.dogr) { if (gra.zgl) return; if (proba < 3 && e !== 'siec') continue; return ekranOdpowiedz(); }   // w dogrywce nie wolno podmienić utworu
       const mozna = proba < 5 && e !== 'siec' && gra.kolejka.length > 0;
       if (e === 'film') pamiec.set('zepsute', [...pamiec.get('zepsute', []), gra.u.id]);   // YouTube nie pozwala go tu odtworzyć
       // Nikt nie musi podnosić telefonu: przy zwykłym błędzie próbujemy jeszcze raz, potem bierzemy inny utwór.
@@ -422,18 +441,15 @@ function ustawTyp(i, o, tel = false) {
   if (!tel && t && !t.tel && t.o === o) delete gra.typy[i]; else gra.typy[i] = {o, tel};
   wyslijTyp(i); rysujTypy();
 }
-const opisKolejki = () => {
-  const czeka = gra.kol.slice(gra.odpadlo), wpisali = czeka.filter(i => gra.wpisy[i]);   // prowadzący też gra, więc widzi kto, ale nie co wpisał
-  return (czeka.length > 1 ? `W kolejce: ${czeka.slice(1).map(imie).join(', ')}. ` : '') + (wpisali.length ? `Odpowiedź wpisana: <b>${wpisali.map(imie).join(', ')}</b>. ` : '');
-};
-// ---------- przejęcie pytania ----------
-// Kto odpowie źle, odpada w tej rundzie. Najpierw odpowiadają osoby z kolejki, a gdy jest pusta, pozostali mają 5 s na zgłoszenie się (na samo pisanie nie ma limitu).
+// ---------- przejęcie pytania („Po kolei”) ----------
+// Kto odpowie źle, odpada w tej rundzie, a pozostali mają 5 s na zgłoszenie się (na samo pisanie nie ma limitu).
 // gra.odpadlo: ile osób z początku gra.kol już odpadło. Zostają na liście, bo od kolejności zależą punkty. gra.okno: do kiedy można się zgłosić.
 const CZAS_PRZEJECIA = 5000;
-const przejecia = () => ust.przejecie && !gra.hint && gra.gracze.length > 1;
+const przejecia = () => ust.przejecie && gra.tryb === 'kolej' && !gra.hint && gra.gracze.length > 1;
 const odpowiada = () => gra.kol[gra.odpadlo];
 /** Ocenia wpisaną odpowiedź osoby, która teraz odpowiada, i oddaje pytanie następnej. */
 function osadz() {
+  if (gra.tryb === 'kto') return ocen();
   const zle = [];
   for (let i; (i = odpowiada()) !== undefined && gra.wpisy[i]; gra.odpadlo++) {
     if (dobraOdpowiedz(gra.wpisy[i], gra.u.wykonawca)) { bezDotyku(); return ekranOdpowiedz(); }
@@ -457,8 +473,91 @@ function odliczPrzejecie(moj) {
 /** Gdy ekran zmienia się sam, przez chwilę nie przyjmuje dotknięć, żeby nikt nie trafił w zły przycisk. */
 function bezDotyku() { const m = $('#m'); m.style.pointerEvents = 'none'; setTimeout(() => { m.style.pointerEvents = ''; }, 600); }
 
+// ---------- „Kto pierwszy”: blokada, ocena i dogrywka ----------
+// Odpowiada tylko osoba, która zgłosiła się pierwsza, i ma jedną próbę. Po złej odpowiedzi jest jedna dogrywka dla pozostałych: 5 s muzyki.
+// gra.kol: kto już się zgłaszał w tej rundzie (najwyżej dwie osoby). gra.dogr: trwa dogrywka. gra.zle: zła odpowiedź pokazywana wszystkim.
+const DOGRYWKA = 5, CZAS_OCENY = 3000, CZAS_ODP = 30;
+const bezTelefonu = () => gra.gracze.map((g, i) => i).filter(i => !gra.kol.includes(i) && !maTelefon(gra.gracze[i].n)).sort((a, b) => !!gra.gracze[b].obs - !!gra.gracze[a].obs);
+const KLODKA = '<svg class="klodka" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="4" y="10.5" width="16" height="11" rx="2" fill="currentColor"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/></svg>';
+const przyciskPodp = i => zostaloPodp(i) ? `<button id="hint">Pokaż 4 wykonawców (1 pkt, ${zostaloPodp(i) === 1 ? 'została 1' : `zostały ${zostaloPodp(i)}`})</button>` : `<button id="hint" disabled>${imie(i)} nie ma już podpowiedzi</button>`;
+/** Ktoś się zgłosił: jego imię na cały ekran, a reszta czeka. tutaj = prowadzący wpisuje za osobę, która ma swój telefon. */
+function ekranBlokada(tutaj = false) {
+  const ma = odpowiada(), tel = maTelefon(gra.gracze[ma].n) && !tutaj;
+  if (!gra.limit) { gra.limit = {do:performance.now() + CZAS_ODP * 1000, pip:6}; pilnujCzasu(gra, gra.limit); }   // podpowiedź ani zmiana ekranu nie dają dodatkowego czasu
+  const opis = tel ? `${gra.hint ? 'Wybiera z 4 podpowiedzi' : 'Wpisuje odpowiedź'} w swoim telefonie.${gra.gracze.length > 2 ? ' Nikt inny nie może teraz odpowiadać.' : ''}`
+    : `${gra.hint ? 'Dotknij swojej odpowiedzi.' : 'Wpisz, kto to śpiewa.'} Jest jedna próba, za <b>${pktPierwszego()} pkt</b>.`;
+  pokaz(`${pasek()}<div class="srodek"><div class="centr">${tel ? KLODKA : ''}<h2>Odpowiada</h2><div class="wielki zloty">${imie(ma)}</div><p class="wiekszy">${opis}</p><div class="licznik${tel ? '' : ' maly'}" id="czas" aria-label="Pozostały czas">${zostaloCzasu()} s</div></div>
+    ${tel ? '' : gra.hint ? `<div class="opcje">${gra.hint.map((o, k) => `<button data-moja="${k}">${esc(o)}</button>`).join('')}</div>`
+      : `<form id="wpisz" class="opcje"><input id="wpis" maxlength="50" placeholder="Zespół lub wykonawca" aria-label="${imie(ma)}: zespół lub wykonawca" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="glowny" id="odp" disabled>Sprawdź odpowiedź</button></form>`}
+    ${gra.hint || gra.dogr ? '' : przyciskPodp(ma)}
+    ${tel ? `<button id="tutaj">${gra.hint ? 'Wybierz' : 'Wpisz'} odpowiedź na tym telefonie</button>` : ''}
+    <button id="niewie">${imie(ma)} nie wie</button>
+    ${gra.obrot && gra.gracze[ma].obs ? '<button id="nieja">To nie ja, zgłosił się ktoś inny</button>' : ''}</div>${wyniki()}`, 'tusz');
+  const odpowiedz = x => { if (!gra.wpisy[ma]) { gra.wpisy[ma] = x; ocen(); } };
+  klik('#hint', () => { podpowiedz(); bezDotyku(); }); klik('#tutaj', () => { ekranBlokada(true); $('#wpis')?.focus(); }); klik('#niewie', () => odpowiedz('—'));
+  klik('[data-moja]', b => odpowiedz(gra.hint[+b.dataset.moja]));
+  klik('#nieja', () => { if (gra.hint) { gra.gracze[ma].podp--; gra.hint = null; gra.czyj = undefined; } gra.obrot = false; gra.limit = null; gra.kol.pop(); gra.dogr ? ekranKtoDogrywka() : ekranZgaduj(); });
+  if ($('#wpis')) {
+    $('#wpis').oninput = () => { $('#odp').disabled = !$('#wpis').value.trim(); };
+    $('#wpisz').onsubmit = e => { e.preventDefault(); const x = $('#wpis').value.trim(); if (x) odpowiedz(x); };
+  }
+  klik('#wyjdz', wyjdz); nadaj();
+}
+const zostaloCzasu = () => Math.max(0, Math.ceil((gra.limit.do - performance.now()) / 1000));
+/** 30 s na odpowiedź. Po czasie liczy się to, co jest wpisane; telefon gracza wysyła swój wpis sam, więc ma na to 0,8 s zapasu. */
+function pilnujCzasu(ta, limit) {
+  if (gra !== ta || gra.limit !== limit || gra.e !== 'gra') return;
+  const ma = odpowiada(), ms = limit.do - performance.now(), s = zostaloCzasu();
+  if ($('#czas')) $('#czas').textContent = `${s} s`;
+  if (s > 0 && s <= 5 && s < limit.pip) { limit.pip = s; pip(520, .07); }
+  if (ms <= ($('#wpis') || !maTelefon(gra.gracze[ma].n) ? 0 : -800)) { const x = $('#wpis')?.value.trim(); limit.minal = !x; gra.wpisy[ma] ||= x || '—'; return ocen(); }
+  setTimeout(pilnujCzasu, 100, ta, limit);
+}
+/** Ocenia jedyną odpowiedź osoby, która się zgłosiła. Zła wisi 3 s na wszystkich ekranach, a potem rusza dogrywka albo runda się kończy. */
+function ocen() {
+  const i = odpowiada(), x = gra.wpisy[i];
+  if (gra.e !== 'gra' || !x) return;
+  if (gra.hint ? x === gra.u.wykonawca : dobraOdpowiedz(x, gra.u.wykonawca)) { pip(660, .12); setTimeout(() => pip(990, .25), 130); ekranOdpowiedz(); return bezDotyku(); }
+  const dalej = !gra.dogr && gra.gracze.length > 1;
+  gra.e = 'zle'; gra.akt = false; gra.zle = {n:gra.gracze[i].n, x:x === '—' ? '' : x, dalej, czas:!!gra.limit?.minal};
+  pokaz(`${pasek()}<div class="srodek centr" role="status"><div class="wielki zle">ŹLE</div>${gra.zle.x ? `<p class="wiekszy">${imie(i)} odpowiada:</p><h2 class="podany">${esc(x)}</h2>` : `<h2 class="podany">${imie(i)}${gra.zle.czas ? ': czas minął' : ' nie wie'}</h2>`}
+    <p class="wiekszy">${dalej ? 'Za chwilę dogrywka!' : 'Koniec rundy.'}</p></div>${wyniki()}`, 'czer');
+  pip(220, .45); klik('#wyjdz', wyjdz); nadaj();
+  const moj = krok; setTimeout(() => { if (moj === krok && gra) dalej ? dogrywka() : ekranOdpowiedz(); }, CZAS_OCENY);
+}
+function dogrywka() {
+  gra.pkt1 = pktPierwszego();   // gdyby prowadzący jednak uznał pierwszą odpowiedź
+  Object.assign(gra, {odpadlo:gra.kol.length, dogr:true, limit:null, hint:null, czyj:undefined, zgl:null, obrot:false, e:'cisza', akt:false, start:Math.floor(gra.poz ?? gra.start)});   // YouTube przyjmuje tylko pełne sekundy
+  nadaj(); odliczaj();
+}
+function odliczDogrywke(moj) {
+  if (moj !== krok || !gra?.okno) return;
+  if ($('#sek')) $('#sek').textContent = Math.max(0, Math.ceil((gra.okno - performance.now()) / 1000));
+  setTimeout(odliczDogrywke, 100, moj);
+}
+/** Muzyka dogrywki się skończyła. Pół sekundy zapasu dla zgłoszeń, które jeszcze idą przez Wi-Fi. */
+function koniecDogrywki() {
+  if (bezTelefonu().some(i => !ukrywamy() || !gra.gracze[i].obs)) return ekranKtoDogrywka(true);   // ktoś mógł zawołać na głos w ostatniej chwili
+  const moj = krok; naZmiane = v => { if (!v && obrotToWiem() && !gra.zgl) zglosProwadzacego(); }; zamknijOdtw();
+  setTimeout(() => { if (moj === krok && gra && !gra.zgl) ekranOdpowiedz(); }, 500);
+}
+/** Ktoś bez telefonu zawołał w dogrywce na głos: prowadzący wybiera kto. czas = runda sama się zamknie po 5 s. */
+function ekranKtoDogrywka(czas = false) {
+  const bez = bezTelefonu(), ja = !WEB && bez.length && gra.gracze[bez[0]].obs ? bez.shift() : -1;
+  gra.e = 'gra'; gra.akt = true; gra.okno = czas ? performance.now() + DOGRYWKA * 1000 : null;
+  pokaz(`${pasek()}<div class="srodek"><div class="centr"><h2 class="wielki">Dogrywka!</h2>${czas ? '<div class="licznik" id="sek">5</div>' : ''}<p class="wiekszy">Kto się zgłasza?</p></div>
+    ${ja >= 0 ? `<button class="glowny" data-zg="${ja}">WIEM!</button>` : ''}
+    ${bez.length ? `<div class="troje">${bez.map(i => `<button data-zg="${i}">${imie(i)}</button>`).join('')}</div>` : ''}
+    <button id="nikt">Nikt się nie zgłosił</button></div>${wyniki()}`, 'miod');
+  klik('[data-zg]', b => { if (odpowiada() === undefined && !gra.zgl) { gra.kol.push(+b.dataset.zg); gra.okno = null; ekranBlokada(); bezDotyku(); } });
+  klik('#nikt', () => { if (!gra.zgl) ekranOdpowiedz(); }); klik('#wyjdz', wyjdz); nadaj(); bezDotyku();
+  const moj = krok; if (czas) { odliczDogrywke(moj);
+    setTimeout(() => { if (moj === krok && gra && !gra.zgl) { gra.akt = false; nadaj(); } }, 500);   // te 5 s są na zawołanie na głos; w telefonach czas już minął
+    setTimeout(() => { if (moj === krok && gra && !gra.zgl) ekranOdpowiedz(); }, DOGRYWKA * 1000 + 500); }
+}
+
 /** Cztery odpowiedzi do wyboru dla wszystkich; od teraz dobra odpowiedź daje 1 pkt. Prosi o nie prowadzący albo gracz ze swojego telefonu. */
-// Każdy ma 2 podpowiedzi na całą grę. Płaci ten, kto odpowiada; gdy nikt się nie zgłosił, podpowiedź jest darmowa, żeby gra nie utknęła.
+// Każdy ma 2 podpowiedzi na całą grę. Płaci ten, kto odpowiada, i tylko on wybiera; gdy nikt się nie zgłosił, podpowiedź jest darmowa, żeby gra nie utknęła.
 const PODPOWIEDZI = 2;
 const zostaloPodp = i => Math.max(0, PODPOWIEDZI - (gra.gracze[i].podp || 0));
 function podpowiedz(info) {
@@ -470,29 +569,28 @@ function ekranZgaduj(info = '') {
   otwarta = null;
   const g = pamiec.get('grane', []).filter(x => x !== gra.u.id), kto = gra.tryb === 'kto', ma = odpowiada(), przejmij = gra.odpadlo > 0 && ma === undefined, jedna = przejecia(); pamiec.set('grane', [...g, gra.u.id]);
   gra.e = 'gra'; gra.akt = true;
-  const bez = (kto || przejmij) && ma === undefined && !gra.hint ? gra.gracze.map((x, i) => i).filter(i => !gra.kol.includes(i) && !maTelefon(gra.gracze[i].n)).sort((a, b) => !!gra.gracze[b].obs - !!gra.gracze[a].obs) : [];
+  if (kto && ma !== undefined) return ekranBlokada();
+  if (gra.dogr) return ekranKtoDogrywka();
+  const bez = (kto || przejmij) && ma === undefined && !gra.hint ? bezTelefonu() : [];
   const ja = !WEB && bez.length && gra.gracze[bez[0]].obs ? bez.shift() : -1;   // po fragmencie nie ma już teledysku, więc prowadzący dostaje zwykły przycisk
-  const tytul = przejmij ? 'Kto przejmuje?' : ma === undefined || kto && gra.hint ? 'Kto to śpiewa?' : kto ? `Odpowiada ${imie(ma)}` : `${imie(ma)}, kto to śpiewa?`;
+  const tytul = przejmij ? 'Kto przejmuje?' : ma === undefined ? 'Kto to śpiewa?' : `${imie(ma)}, kto to śpiewa?`;
   const opis = gra.hint ? `Każda dobra odpowiedź: <b>1 pkt</b>. <span id="czyja">${gra.gracze.length === 1 ? 'Dotknij swojej odpowiedzi.' : odKogo() === undefined ? PYTANIE : `${imie(odKogo())}, dotknij swojej odpowiedzi.`}</span>`
     : przejmij ? '<span id="przejmij">Zostało <b id="sek">5</b> s. Dobra odpowiedź: <b>1 pkt</b>.</span>'
-    : ma === undefined ? 'Kto wie, niech się zgłosi.' : `Dobra odpowiedź: <b>${gra.odpadlo ? 1 : pktPierwszego()} pkt</b>. ${jedna ? kto && maTelefon(gra.gracze[ma].n) ? 'Wpisuje ją w swoim telefonie i ma jedną próbę.' : 'Wpisz ją poniżej. Jest tylko jedna próba.' : kto && maTelefon(gra.gracze[ma].n) ? 'Wpisuje ją w swoim telefonie albo mówi na głos.' : `Wpisz ją albo powiedz na głos.${gra.gracze.length > 1 ? ' Reszta też podaje swój typ, zanim odsłonicie odpowiedź.' : ''}`}`;
-  // Kto odpowiada i nie ma własnego telefonu w grze, wpisuje odpowiedź tutaj.
-  const pole = !gra.hint && ma !== undefined && !(kto && maTelefon(gra.gracze[ma].n));
+    : ma === undefined ? 'Kto wie, niech się zgłosi.' : `Dobra odpowiedź: <b>${gra.odpadlo ? 1 : pktPierwszego()} pkt</b>. ${jedna ? 'Wpisz ją poniżej. Jest tylko jedna próba.' : `Wpisz ją albo powiedz na głos.${gra.gracze.length > 1 ? ' Reszta też podaje swój typ, zanim odsłonicie odpowiedź.' : ''}`}`;
+  const pole = !gra.hint && ma !== undefined;
   pokaz(`${pasek()}<div class="srodek">${info ? `<p class="info">${info}</p>` : ''}
-    <div class="centr"><h2>${tytul}</h2><p>${gra.hint ? '' : `<span id="kolejka">${opisKolejki()}</span>`}${opis}</p></div>
+    <div class="centr"><h2>${tytul}</h2><p>${opis}</p></div>
     ${ja >= 0 ? `<button class="glowny" data-zg="${ja}">WIEM!</button>` : ''}
     ${bez.length ? `<div><h3>${WEB ? 'Kto się zgłasza?' : 'Zgłasza się bez telefonu'}</h3><div class="troje">${bez.map(i => `<button data-zg="${i}">${imie(i)}</button>`).join('')}</div></div>` : ''}
     ${pole ? `<form id="wpisz" class="gracz"><input id="wpis" maxlength="50" placeholder="Zespół lub wykonawca" aria-label="${imie(ma)}: zespół lub wykonawca" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></form>` : ''}
     ${gra.hint ? '<div id="typy" class="opcje"></div>' : gra.odpadlo ? '' : ma === undefined ? '<button id="hint">Pokaż 4 wykonawców (wtedy 1 pkt)</button>'
-      : zostaloPodp(ma) ? `<button id="hint">Pokaż 4 wykonawców (1 pkt, ${zostaloPodp(ma) === 1 ? 'została 1' : `zostały ${zostaloPodp(ma)}`})</button>` : `<button id="hint" disabled>${imie(ma)} nie ma już podpowiedzi</button>`}
+      : przyciskPodp(ma)}
     ${gra.odpadlo ? '' : '<button id="znowu">Puść dalszy fragment</button>'}
     ${jedna && ma !== undefined ? `<button id="niewie">${imie(ma)} nie wie, niech próbują inni</button>` : ''}
-    ${gra.obrot && !gra.hint && gra.gracze[ma]?.obs ? '<button id="nieja">To nie ja, zgłosił się ktoś inny</button>' : ''}
     <button ${ja >= 0 ? '' : 'class="glowny"'} id="odp">Pokaż odpowiedź</button></div>${wyniki()}`);
   if (gra.hint) rysujTypy();
-  klik('#hint', () => podpowiedz());
-  klik('#nieja', () => { gra.obrot = false; delete gra.wpisy[ma]; gra.kol.splice(gra.odpadlo, 1); przejecia() && gra.wpisy[odpowiada()] ? osadz() : ekranZgaduj(); });
-  klik('[data-zg]', b => { if (odpowiada() === undefined && !gra.zgl) { gra.kol.push(+b.dataset.zg); gra.okno = null; ekranZgaduj(); } });
+  klik('#hint', () => { if (!gra.zgl) podpowiedz(); });
+  klik('[data-zg]', b => { if (odpowiada() === undefined && !gra.zgl) { gra.kol.push(+b.dataset.zg); gra.okno = null; ekranZgaduj(); bezDotyku(); } });
   klik('#niewie', () => { gra.wpisy[ma] = '—'; osadz(); });
   klik('#znowu', () => { gra.start = gra.start2; zeruj(); ust.ukryj && lezy !== null ? czekajNaPolozenie() : ekranGotowi(); });
   klik('#odp', () => {
@@ -517,8 +615,8 @@ function podepnijSluchaj() {
 }
 /** Odsłonięcie po podpowiedziach: gra sama zaznacza, kto trafił, a prowadzący może to zmienić. */
 function ekranOdpowiedzTypy() {
-  const u = gra.u, dobra = gra.hint.indexOf(u.wykonawca), trafili = new Set(Object.keys(gra.typy).map(Number).filter(i => gra.typy[i].o === dobra));
-  gra.e = 'odp'; gra.akt = false; gra.zgl = null;
+  const u = gra.u, dobra = gra.hint.indexOf(u.wykonawca), licz = () => { gra.punkty = Object.fromEntries([...trafili].map(i => [i, 1])); }, trafili = new Set(Object.keys(gra.typy).map(Number).filter(i => gra.typy[i].o === dobra));
+  gra.e = 'odp'; gra.akt = false; gra.zgl = null; licz();
   // Gra mówi, kto dostaje punkt. Imiona do zmiany pokazują się dopiero po „Popraw ocenę”, żeby dotknięcie swojego imienia nie dodało punktu.
   const l = [...trafili], kto = l.length > 1 ? `${l.slice(0, -1).map(imie).join(', ')} i ${imie(l.at(-1))} dostają po 1 pkt.` : l.length ? `${imie(l[0])} dostaje 1 pkt.` : 'Nikt nie dostaje punktu.';
   const wynik = `<div class="info wynik"><h2>${l.length ? 'Dobrze!' : Object.keys(gra.typy).length ? 'Niestety, nie.' : 'Nikt nie odpowiedział.'}</h2><p><b>${kto}</b></p>
@@ -531,43 +629,60 @@ function ekranOdpowiedzTypy() {
     const opis = i => trafili.has(i) ? '+1 pkt' : '0 pkt';
     $('#wybor').innerHTML = `<h3>Kto ma dostać punkt?</h3><p class="cichy" style="margin-bottom:9px">Dotknij imienia, żeby dodać albo zabrać punkt za tę rundę.</p>
       <div class="troje">${gra.gracze.map((g, i) => `<button class="wyb trud" data-k="${i}" aria-pressed="${trafili.has(i)}">${imie(i)}<small>${opis(i)}</small></button>`).join('')}</div>`;
-    klik('[data-k]', b => { const i = +b.dataset.k; trafili.has(i) ? trafili.delete(i) : trafili.add(i); b.setAttribute('aria-pressed', trafili.has(i)); b.querySelector('small').textContent = opis(i); });
+    klik('[data-k]', b => { const i = +b.dataset.k; trafili.has(i) ? trafili.delete(i) : trafili.add(i); b.setAttribute('aria-pressed', trafili.has(i)); b.querySelector('small').textContent = opis(i); licz(); $('.wyniki').outerHTML = wyniki(); nadaj(); });
   });
   podepnijSluchaj();
-  klik('#dalej', () => { trafili.forEach(i => gra.gracze[i].p++); nastepna(); });
+  klik('#dalej', () => { dolicz(); nastepna(); });
   klik('#wyjdz', wyjdz); nadaj();
 }
+/** Wynik rundy „Kto pierwszy” na cały ekran: zielony, gdy ktoś zgadł, papierowy, gdy nikt. */
+function ekranFinal(i, pkt, popraw) {
+  const u = gra.u, x = gra.wpisy[i], zle = gra.kol.filter(j => j !== i && gra.wpisy[j]);
+  const lista = zle.map(j => `<li>${imie(j)}: ${gra.wpisy[j] === '—' ? 'nie wie' : `✗ ${esc(gra.wpisy[j])}`}</li>`).join('');
+  pokaz(`${pasek()}<div class="srodek centr" role="status">${i >= 0 ? `<div class="wielki">DOBRZE</div><p class="wiekszy">${imie(i)} odpowiada:${x && x !== '—' && uprosc(x) !== uprosc(u.wykonawca) ? ` ${esc(x)}` : ''}</p>` : '<h2>Nikt nie zgadł</h2><p class="wiekszy">To śpiewa</p>'}
+    <h2 class="podany${i >= 0 ? '' : ' czerwony'}">${esc(u.wykonawca)}</h2><p class="wiekszy">„${esc(u.tytul)}”, ${u.rok}</p>
+    ${i >= 0 ? `<h2 class="zloty">${imie(i)}: +${pkt} pkt</h2>` : lista ? `<ul class="bledy">${lista}</ul>` : ''}</div>
+    <button id="popraw">Popraw ocenę</button>${stopkaOdp(false)}`, i >= 0 ? 'mor' : '');
+  klik('#popraw', popraw); podepnijSluchaj(); klik('#dalej', () => { dolicz(); nastepna(); }); klik('#wyjdz', wyjdz); nadaj();
+}
 function ekranOdpowiedz() {
-  if (gra.hint) return ekranOdpowiedzTypy();
+  if (gra.hint && (gra.tryb !== 'kto' || gra.czyj === undefined)) return ekranOdpowiedzTypy();
   const u = gra.u, ma = gra.kol[0], reszta = [...gra.kol.slice(1), ...gra.gracze.map((x, i) => i).filter(i => !gra.kol.includes(i))];
   gra.e = 'odp'; gra.akt = false; gra.zgl = null;
   // Wpisane odpowiedzi gra ocenia sama, w kolejności zgłoszeń; prowadzący może to zmienić.
-  const wpisali = gra.kol.filter(i => gra.wpisy[i]), dobrze = i => dobraOdpowiedz(gra.wpisy[i], u.wykonawca);
+  const wpisali = gra.kol.filter(i => gra.wpisy[i]), dobrze = i => gra.wpisy[i] === u.wykonawca || dobraOdpowiedz(gra.wpisy[i], u.wykonawca);
   gra.trafni = wpisali.filter(dobrze);
   // Ktoś wcześniejszy mógł odpowiedzieć na głos; wtedy wybiera prowadzący.
   const t = gra.trafni[0], pewne = t === undefined || gra.kol.slice(0, gra.kol.indexOf(t)).every(i => gra.wpisy[i]);
   gra.kto = !pewne ? null : t ?? (wpisali.length && wpisali.length === gra.kol.length ? -1 : null);
-  const b = (i, t) => `<button class="wyb${gra.wpisy[i] ? ' trud' : ''}" data-k="${i}" aria-pressed="${gra.kto === i}">${t}${gra.wpisy[i] ? `<small>${gra.trafni.includes(i) ? '✓' : '✗'} ${esc(gra.wpisy[i])}</small>` : ''}</button>`, pierwszy = pktPierwszego();
-  const pkt = i => i === ma || ma === undefined ? pierwszy : 1, inni = `<div class="troje">${reszta.map(i => b(i, imie(i))).join('')}</div>`;
+  const b = (i, t) => `<button class="wyb${gra.wpisy[i] ? ' trud' : ''}" data-k="${i}" aria-pressed="${gra.kto === i}">${t}${gra.wpisy[i] ? `<small>${gra.trafni.includes(i) ? '✓' : '✗'} ${esc(gra.wpisy[i])}</small>` : ''}</button>`, pierwszy = gra.pkt1 ?? pktPierwszego();
+  const pkt = i => i === ma || ma === undefined ? pierwszy : 1, licz = () => { gra.punkty = gra.kto >= 0 && gra.kto !== null ? {[gra.kto]:pkt(gra.kto)} : {}; }, inni = `<div class="troje">${reszta.map(i => b(i, imie(i))).join('')}</div>`;
   const wpisy = l => l.map(i => `<li>${imie(i)}: ${gra.trafni.includes(i) ? '✓' : '✗'} ${esc(gra.wpisy[i])}</li>`).join('');
   const pelny = `<h3>Kto zgadł?</h3><div class="opcje">${ma === undefined ? inni : b(ma, `${imie(ma)}: +${pierwszy} pkt`) + (reszta.length ? `<p class="cichy">Jeśli nie, to kto inny? (+1 pkt)</p>${inni}` : '')}${b(-1, 'Nikt nie zgadł')}</div>`;
+  licz();
   // Gdy gra zna wynik, mówi tylko, kto dostaje punkty; pytamy dopiero wtedy, gdy odpowiedź padła na głos albo była zła.
   const wybor = gra.kto === null ? pelny
     : gra.kto >= 0 ? `<div class="info wynik"><h2>Dobrze!</h2><p><b>${imie(gra.kto)} dostaje ${pkt(gra.kto)} pkt.</b></p><ul>${wpisy(wpisali)}</ul></div><button id="popraw">Popraw ocenę</button>`
     : `<div class="info wynik"><h2>Niestety, nie.</h2><ul>${wpisy(wpisali)}</ul></div>` + (gra.gracze.length > wpisali.length
       ? `<h3 style="margin-top:18px">Czy ktoś inny zgadł na głos? (+1 pkt)</h3><div class="opcje"><div class="troje">${reszta.filter(i => !gra.wpisy[i]).map(i => b(i, imie(i))).join('')}</div>${b(-1, 'Nikt')}</div>` : '') + '<button id="popraw" style="margin-top:11px">Popraw ocenę</button>';
-  pokaz(`${pasek()}
+  const zwykly = co => pokaz(`${pasek()}
     <div class="karta"><h2>${esc(u.wykonawca)}</h2><p>${esc(u.tytul)}, ${u.rok}</p></div>
-    <section id="wybor">${wybor}</section>
+    <section id="wybor">${co}</section>
     ${stopkaOdp(gra.kto === null)}`);
-  const podepnij = () => klik('[data-k]', x => { gra.kto = +x.dataset.k; document.querySelectorAll('[data-k]').forEach(y => y.setAttribute('aria-pressed', y === x)); $('#dalej').disabled = false; });
-  podepnij();
-  klik('#popraw', () => { $('#wybor').innerHTML = pelny; podepnij(); });
-  podepnijSluchaj();
-  klik('#dalej', () => { if (gra.kto >= 0) gra.gracze[gra.kto].p += pkt(gra.kto); nastepna(); });
-  klik('#wyjdz', wyjdz); nadaj();
+  if (gra.tryb === 'kto' && gra.kto !== null) return ekranFinal(gra.kto, gra.kto >= 0 ? pkt(gra.kto) : 0, () => { zwykly(pelny); podepnijWybor(); });
+  zwykly(wybor); podepnijWybor();
+  function podepnijWybor() {
+    const podepnij = () => klik('[data-k]', x => {
+      gra.kto = +x.dataset.k; licz(); document.querySelectorAll('[data-k]').forEach(y => y.setAttribute('aria-pressed', y === x));
+      $('#dalej').disabled = false; $('.wyniki').outerHTML = wyniki(); nadaj();
+    });
+    podepnij(); podepnijSluchaj();
+    klik('#popraw', () => { $('#wybor').innerHTML = pelny; podepnij(); });
+    klik('#dalej', () => { dolicz(); nastepna(); }); klik('#wyjdz', wyjdz); nadaj();
+  }
 }
 function ekranKoniec() {
+  dolicz();
   const t = [...gra.gracze].sort((a, b) => b.p - a.p), naj = t.filter(g => g.p === t[0].p);
   const naglowek = t.length === 1 ? 'Koniec gry!' : t[0].p === 0 ? 'Nikt nie zgadł!' : naj.length > 1 ? 'Remis!' : `Wygrywa ${esc(t[0].n)}!`;
   nadaj({e:'koniec', nag:naglowek.replace(/&#(\d+);/g, (_, k) => String.fromCharCode(k)), akt:false, kol:[], w:t.map(g => [g.n, g.p])});
