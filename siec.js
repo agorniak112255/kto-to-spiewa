@@ -14,6 +14,8 @@ window.addEventListener('message', e => {
 });
 const polec = o => port?.postMessage(JSON.stringify(o));
 const serwer = wl => { if (!wl) { piloty.clear(); adresGry = null; } polec({co:'serwer', wl}); };
+/** Kiedy telefon tej osoby połączył się ostatnio. */
+const polaczonyOd = n => [...piloty.values()].find(p => tenSam(p.n, n))?.od ?? 0;
 const maTelefon = n => [...piloty.values()].some(p => tenSam(p.n, n));
 
 function zAplikacji(w) {
@@ -33,38 +35,42 @@ function zTelefonu(id, w, t) {
     if (inny) { piloty.delete(inny[0]); polec({co:'rozlacz', id:inny[0]}); }   // ten sam telefon łączy się ponownie
     const jaki = dopiszGracza(n);
     if (!jaki) return odmow('W grze jest już 8 graczy.');
-    piloty.set(id, {n:jaki, k}); polec({co:'do', id, tekst:JSON.stringify({imie:jaki})}); odswiezSiec();
-    if (gra) { const i = gra.gracze.findIndex(g => g.n === jaki); wyslijTyp(i); polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy?.[i] ?? ''})}); }
+    piloty.set(id, {n:jaki, k, od:performance.now()}); polec({co:'do', id, tekst:JSON.stringify({imie:jaki})}); odswiezSiec();
+    if (gra) { const i = gra.gracze.findIndex(g => g.n === jaki); polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy?.[i] ?? ''})}); wyslijMoje(i); }
   } else if (w.t === 'b' && piloty.has(id) && (w.r === undefined || w.r === gra?.nr)) {
     const h = Number.isFinite(w.h) ? Math.min(t, Math.max(t - 1500, w.h)) : t;
     wcisnieto(piloty.get(id).n, h);
   } else if (w.t === 'w' && piloty.has(id) && gra?.tryb === 'kto' && w.r === gra.nr) {
     const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
+    if (gra.osobno) { if (x && (x === '—' || !gra.osobno.hinty[i])) odpowiedzOsobno(i, x); return wyslijMoje(i); }
     if (!gra.kol.includes(i) || !x) return;
     const teraz = gra.e === 'gra' && !gra.hint && i === odpowiada() && !gra.wpisy[i];   // telefon mógł wysłać ją drugi raz, bo nie dostał potwierdzenia
     if (teraz) gra.wpisy[i] = x;
     polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy[i] ?? ''})});
     if (teraz) ocen();
+  } else if (w.t === 'h' && piloty.has(id) && gra?.osobno && w.r === gra.nr) {
+    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n); if (gra.osobno.tu !== i) wezPodpowiedz(i); wyslijMoje(i);
+  } else if (w.t === 'o' && piloty.has(id) && gra?.osobno && w.r === gra.nr && [0, 1, 2, 3].includes(w.i)) {
+    const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), moje = gra.osobno.hinty[i]; if (moje) odpowiedzOsobno(i, moje[w.i]); wyslijMoje(i);
   } else if (w.t === 'h' && piloty.has(id) && moznaPodp() && !gra.zgl && w.r === gra.nr) {
     const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
-    if (i >= 0 && (!gra.kol.length || odpowiada() === i)) podpowiedz(`O podpowiedź prosi ${imie(i)}.`);   // kto odpowiada, temu nikt inny nie odbierze 2 pkt
+    if (i >= 0 && odpowiada() === i) podpowiedz();   // kto odpowiada, temu nikt inny nie odbierze 2 pkt
   } else if (w.t === 'o' && piloty.has(id) && gra?.hint && gra.e === 'gra' && w.r === gra.nr && [0, 1, 2, 3].includes(w.i)) {
     const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n);
-    if (gra.czyj !== undefined) { if (i === odpowiada() && !gra.wpisy[i]) { gra.wpisy[i] = gra.hint[w.i]; ocen(); } }   // podpowiedź wzięła osoba, która się zgłosiła: wybiera tylko ona, raz
-    else if (i >= 0) ustawTyp(i, w.i, true);
+    if (i === odpowiada() && !gra.wpisy[i]) { gra.wpisy[i] = gra.hint[w.i]; ocen(); }   // wybiera tylko osoba, która się zgłosiła, raz
   }
 }
-/** Podpowiedzi można włączyć wtedy, gdy ma ten przycisk także prowadzący: po fragmencie, przed odpowiedzią. */
-const moznaPodp = () => gra?.e === 'gra' && !gra.hint && !!$('#hint') && !$('#hint').disabled;
-/** Mówi telefonowi gracza, która odpowiedź jest u niego zapisana (także gdy wpisał ją prowadzący). */
-function wyslijTyp(i) {
-  const n = gra.gracze[i]?.n;
-  for (const [id, p] of piloty) if (p.n === n) polec({co:'do', id, tekst:JSON.stringify({typ:gra.typy[i]?.o ?? null})});
+/** Podpowiedź może wziąć osoba, która się zgłosiła, dopóki ma ten przycisk także prowadzący. */
+const moznaPodp = () => gra?.e === 'gra' && !gra.osobno && !gra.hint && !!$('#hint') && !$('#hint').disabled;
+/** „Każdy odpowiada sam”: mówi telefonowi gracza tylko o nim: jego 4 podpowiedzi, ile mu zostało i co wysłał. */
+function wyslijMoje(i) {
+  const o = gra?.osobno, n = gra?.gracze[i]?.n; if (!o || !n) return;
+  for (const [id, p] of piloty) if (p.n === n) polec({co:'do', id, tekst:JSON.stringify({moje:{r:gra.nr, podp:o.hinty[i] ?? null, zost:zostaloPodp(i), x:o.odp[i] ?? null}})});
 }
 /** Dodaje gracza (albo znajduje istniejącego o tym imieniu) i zwraca jego imię; null = brak miejsca. */
 function dopiszGracza(n) {
   const jest = gra ? gra.gracze.find(g => tenSam(g.n, n))?.n : ust.gracze.find(g => tenSam(g, n));
-  if (jest) return jest;
+  if (jest) return jest.trim();
   if (gra) { if (gra.gracze.length >= 8) return null; gra.gracze.push({n, p:0}); }
   const pusty = ust.gracze.findIndex((g, i) => !g.trim() && i !== ust.obs);   // miejsce obsługującego zostaje jego
   if (pusty >= 0) ust.gracze[pusty] = n; else if (ust.gracze.length < 8) ust.gracze.push(n); else if (!gra) return null;
@@ -73,7 +79,7 @@ function dopiszGracza(n) {
 
 /** Naciśnięcie przycisku. Pierwsze od razu ucisza muzykę, a o kolejności decyduje chwila naciśnięcia. */
 function wcisnieto(n, h) {
-  if (!gra || gra.tryb !== 'kto' || !gra.akt || gra.hint) return;   // po podpowiedziach każdy wybiera odpowiedź
+  if (!gra || gra.tryb !== 'kto' || !gra.akt || gra.hint) return;
   const i = gra.gracze.findIndex(g => g.n === n);
   if (i < 0 || gra.kol.includes(i) || odpowiada() !== undefined) return;   // ktoś już odpowiada: reszta ma blokadę
   gra.zgl ??= [];
@@ -92,24 +98,25 @@ function wcisnieto(n, h) {
 function zglosProwadzacego() { gra.obrot = true; wcisnieto(gra.gracze[prowadzacy()].n, performance.now() + zegar - 150); }
 
 /** Wszystkie odpowiedzi z tej rundy: [imię, odpowiedź, czy dobra]; pusta odpowiedź = „nie wie”. */
-const listaOdpowiedzi = () => gra.hint && gra.czyj === undefined ? Object.entries(gra.typy).map(([i, t]) => [gra.gracze[i].n, gra.hint[t.o], gra.hint[t.o] === gra.u.wykonawca])
+const listaOdpowiedzi = () => gra.osobno ? Object.entries(gra.osobno.odp).map(([i, x]) => [gra.gracze[i].n, x === '—' ? '' : x, gra.osobno.trafni.has(+i), !!gra.osobno.hinty[i]])
   : gra.kol.filter(i => gra.wpisy[i]).map(i => [gra.gracze[i].n, gra.wpisy[i] === '—' ? '' : gra.wpisy[i], gra.trafni.includes(i)]);
 /** Wysyła stan gry do wszystkich telefonów-przycisków. */
 function nadaj(koniec) {
   if (!port || ust.tryb !== 'kto') return;
   const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.slice(g.odpadlo).map(i => g.gracze[i].n) : [],
     out:g ? g.kol.slice(0, g.odpadlo).map(i => g.gracze[i].n) : [], dogr:g?.dogr || undefined, ms:g?.dogr && g.okno && g.akt && g.e === 'gra' ? Math.max(0, g.okno - performance.now()) : undefined,
-    czas:g?.e === 'gra' && g.limit && odpowiada() !== undefined ? Math.max(0, g.limit.do - performance.now()) : undefined, zle:g?.e === 'zle' ? g.zle : undefined,
+    osob:g?.osobno && g.e === 'gra' ? {ile:g.gracze.length, czek:czekamyNa().map(i => g.gracze[i].n)} : undefined,
+    czas:g?.osobno && g.e === 'gra' ? Math.max(0, g.osobno.do - performance.now()) : g?.e === 'gra' && g.limit && odpowiada() !== undefined ? Math.max(0, g.limit.do - performance.now()) : undefined, zle:g?.e === 'zle' ? g.zle : undefined,
     podp:g?.hint && g.e === 'gra' ? g.hint : undefined, dla:g?.hint && g.czyj !== undefined ? g.gracze[g.czyj].n : undefined,
     mozna:moznaPodp() || undefined, zost:g?.e === 'gra' && !g.hint && odpowiada() !== undefined ? zostaloPodp(odpowiada()) : undefined,
-    odp:g?.e === 'odp' ? {kto:g.u.wykonawca, co:`„${g.u.tytul}”, ${g.u.rok}`, razem:!!g.hint && g.czyj === undefined, pkt:Object.entries(g.punkty).map(([i, p]) => [g.gracze[i].n, p]), lista:listaOdpowiedzi()} : undefined,
+    odp:g?.e === 'odp' ? {kto:g.u.wykonawca, co:`„${g.u.tytul}”, ${g.u.rok}`, razem:!!g.osobno, pkt:Object.entries(g.punkty).map(([i, p]) => [g.gracze[i].n, p]), lista:listaOdpowiedzi()} : undefined,
     w:g ? g.gracze.map((x, i) => [x.n, punktow(x, i)]) : ust.gracze.filter(x => x.trim()).map(x => [x, 0])};
   polec({co:'wszyscy', tekst:JSON.stringify(w)});
 }
 function odswiezSiec() {
   rysujListe(); rysujSiec(); $('#gracze')?.dispatchEvent(new Event('zmiana'));
   if (gra && $('.wyniki')) $('.wyniki').outerHTML = wyniki();
-  if (!$('#jeszcze')) nadaj();
+  odswiezOsobno(); if (!$('#jeszcze')) nadaj();
 }
 // Adres zmienia się po włączeniu Wi-Fi albo hotspotu, więc na ekranie startowym i w ustawieniach sprawdzamy go co kilka sekund.
 setInterval(() => { if (port && !gra && ust.tryb === 'kto' && ($('#lista') || $('#gotowe')) && !document.hidden) polec({co:'serwer', wl:true}); }, 3000);
@@ -177,7 +184,7 @@ function ekranPomoc(powrot = ekranStart) {
     <section class="pomoc"><h2>3. Pozostałe telefony</h2>
       <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
       <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
-    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. Gdy nikt nie wie, każdy może w swoim telefonie poprosić o <b>4 wykonawców do wyboru</b>. Wtedy dobra odpowiedź daje 1 punkt. Kto bierze podpowiedź po zgłoszeniu się, ma ich <b>2 na całą grę</b>. Gdy nikt się nie zgłosi do końca fragmentu, podpowiedź jest darmowa.</p><p>Gdy ktoś się zgłosi, pozostali mają blokadę, a ta osoba ma <b>30 sekund</b> na odpowiedź. Jego odpowiedź i ocenę widać na wszystkich telefonach. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p></section>
+    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. </p><p>Gdy muzyka się skończy i nikt się nie zgłosi, <b>każdy odpowiada sam</b> na swoim telefonie i ma na to 30 sekund. Wpisana nazwa daje 2 punkty. Można też wybrać <b>1 z 4 wykonawców</b> za 1 punkt: widzi ich tylko ta osoba. Każdy ma <b>2 takie podpowiedzi na całą grę</b>. Wynik pojawia się, gdy odpowiedzą wszyscy.</p><p>Gdy ktoś się zgłosi, pozostali mają blokadę, a ta osoba ma <b>30 sekund</b> na odpowiedź. Jej odpowiedź i ocenę widać na wszystkich telefonach. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p></section>
     <section class="pomoc"><h2>Telefon nie widzi gry?</h2><ul>
       <li>Sprawdź, czy oba telefony są w tej samej sieci.</li><li>Zeskanuj kod QR albo przepisz kod gry z telefonu prowadzącego.</li><li>Wyłącz VPN, jeśli go używasz.</li><li>Na telefonie prowadzącym gra musi być otwarta.</li></ul></section>
     <button class="glowny" id="rozumiem">Rozumiem</button>`);

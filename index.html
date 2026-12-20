@@ -62,8 +62,10 @@ ol.tabela li{align-items:baseline}ol.tabela b{font:800 34px/1 "sans-serif-conden
 .kod{font-size:24px}.adres{overflow-wrap:anywhere}
 .dol{position:sticky;bottom:0;margin:0 -18px -36px;padding:10px 18px 18px;background:var(--papier);border-top:2px solid var(--linia);display:grid;gap:8px}
 button.wyniki{display:block;width:100%;border:0;border-radius:0;background:none;min-height:0;padding:0;font-weight:400}.podkaf{display:flex;justify-content:space-between;gap:12px;color:var(--szary);font-size:14px;margin-top:5px}.podkaf i{font-style:normal;text-decoration:underline}
-.ciasny.ciasny{gap:6px}#popraw,#sluchaj{font-size:15px;padding:8px 6px;min-height:46px}#popraw{margin-top:0}.wynik+#popraw{margin-top:11px;padding:8px 16px}
-#odp{text-align:center}
+.ciasny.ciasny{gap:6px}.osob.osob{gap:12px}#reszta .troje button{font-size:14px;padding:6px 4px;min-height:44px}.tlok .wielki{font-size:46px;margin:0}.tlok .podany{font-size:34px;margin:0}.tlok p,#wynik.tlok p{font-size:16px;margin:0}.tlok .rzedy{gap:2px}.tlok .rzedy li{padding:0 12px}#reszta{display:grid;gap:10px}#reszta h3{margin:4px 0 -4px}
+.rzedy{list-style:none;width:100%;margin:8px 0 0!important;padding:0;display:grid;gap:6px;font-size:18px}.rzedy li{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff2;border-radius:10px;padding:6px 14px;text-align:left}.rzedy span{min-width:0;overflow-wrap:anywhere}.rzedy b{font-size:22px;white-space:nowrap}.mor .rzedy .ma b{color:var(--miod)}html:not(.mor):not(.czer) .rzedy li{background:#1e1a1712}.rzedy.gesto{gap:3px;font-size:16px!important}.rzedy.gesto li{padding:1px 12px}.rzedy.gesto b{font-size:18px}
+#popraw,#sluchaj{font-size:15px;padding:8px 6px;min-height:46px}#popraw{margin-top:0}.wynik+#popraw{margin-top:11px;padding:8px 16px}
+#odp,[data-moja]{text-align:center!important}
 .stopa{position:sticky;bottom:0;margin:0 -18px -36px;padding:24px 18px 16px;background:var(--tlo);display:grid;gap:10px;z-index:2}.stopa.zwykla{position:static}.stopa .kaf b{font-size:54px}.stopa .kaf small{font-size:16px}.stopa .duzo b{font-size:34px}.stopa .duzo small{font-size:14px}
 .pomoc{display:grid;gap:8px}.pomoc h2,.pomoc h3,.pomoc ul{margin:0}.pomoc h2{font-size:26px}.pomoc h3{margin-top:6px}.pomoc ul{padding-left:22px;display:grid;gap:6px}
 .qr{display:block;width:min(100%,220px);border-radius:8px;margin:0 auto}
@@ -86,6 +88,7 @@ html:is(.tusz,.czer,.miod,.mor) button,html:is(.tusz,.czer,.miod,.mor) input{col
 @media (max-height:800px){main.startowy{padding-top:12px;gap:9px}.startowy h1{font-size:34px}.startowy .wiersz{padding:5px 14px}#lista{gap:6px}.startowy .wiersz span{display:grid;grid-template-columns:74px 1fr;column-gap:8px}.startowy .wiersz small{grid-row:1/3;align-self:center}.startowy .wiersz b,.startowy .wiersz em{grid-column:2}.startowy .wiersz b{font-size:16px}.ustaw{gap:12px}.ustaw h2{font-size:30px}.ustaw h3{margin-bottom:6px}.ustaw .wyb:not(.trud){min-height:42px}.qr{width:min(100%,180px)}.startowy .glowny,.ustaw .glowny{min-height:54px}}
 @media (max-height:800px){ol.tabela li{padding:6px 0}}
 @media (max-height:700px){main:not(.startowy):not(.ustaw){padding-top:12px;gap:13px}.kaf b{font-size:32px}.opcje{gap:8px}.stopa .kaf b{font-size:46px}.stopa .duzo b{font-size:30px}.stopa{gap:8px;padding-top:22px;padding-bottom:12px}}
+@media (max-height:750px){.razem .wielki{font-size:46px;margin:0}.razem .podany{font-size:34px;margin:0}.razem p{font-size:16px;margin:0}.rzedy{gap:3px;margin-top:4px!important}.rzedy li{padding:2px 12px}.osob.osob{gap:8px}}
 @media (max-height:480px){.stopa.stopa{position:static}}
 @media (prefers-reduced-motion:no-preference){.winyl.kreci{animation:k 2.4s linear infinite}.winyl.kreci span{animation:k 2.4s linear infinite reverse}@keyframes k{to{transform:rotate(1turn)}}}
 main{min-height:100dvh;padding-top:calc(16px + env(safe-area-inset-top))}.dol,.stopa.stopa{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
@@ -98,9 +101,9 @@ button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 <main id="m"></main>
 <script>var PRZEGLADARKA = true;</script>
 <script src="utwory.js?v=2c967287"></script>
-<script src="siec.js?v=1a9e3b24"></script>
+<script src="siec.js?v=f0afc19b"></script>
 <script src="ocena.js?v=164dfe96"></script>
-<script src="gra.js?v=c6e01ec3"></script>
-<script src="przegladarka.js?v=3bfba79c"></script>
+<script src="gra.js?v=55d4364d"></script>
+<script src="przegladarka.js?v=4e82a872"></script>
 </body>
 </html>
