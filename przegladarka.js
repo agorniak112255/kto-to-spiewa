@@ -155,7 +155,7 @@ podepnijSluchaj = () => { podepnijSluchajZwykle(); if (gra.nr < gra.rundy) wczyt
 ekranGotowi = (...a) => { ekranGotowiZwykly(...a); wczytajWTle(() => gra.u); };
 function pokazReklame() {
   const b = [...document.querySelectorAll('#m .glowny')].at(-1); if (!b || $('#nastepny')) return;
-  $('#m').classList.add('zreklama');
+  document.querySelector('dialog')?.close(); $('#m').classList.add('zreklama'); document.querySelectorAll('.zeton').forEach(z => z.remove());
   b.insertAdjacentHTML('afterend', '<section id="nastepny"><p class="cichy">Reklama. Gdy się da, dotknij „Pomiń”.</p><div id="ekran"></div></section>');
   ulozPudlo(); bezDotyku(); $('#nastepny').scrollIntoView({block:'end'});
 }

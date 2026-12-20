@@ -144,7 +144,7 @@ async function graj(u, start, sek) {
 // ---------- ekrany ----------
 /** Kolor całego ekranu: tusz = blokada, czer = źle, miod = dogrywka, mor = dobrze, pusty = zwykły papier. */
 function barwa(k = '') { document.documentElement.className = k; const t = $('meta[name=theme-color]'); if (t) t.content = {tusz:'#1e1a17', czer:'#c93224', miod:'#f0b429', mor:'#1b6a66'}[k] || '#f7ecd8'; }
-function pokaz(html, kolor = '') { krok++; naZmiane = null; zamknijOdtw(); barwa(kolor); $('#m').className = ''; $('#m').innerHTML = html; scrollTo(0, 0); }
+function pokaz(html, kolor = '') { krok++; naZmiane = null; zamknijOdtw(); barwa(kolor); document.querySelector('dialog')?.close(); document.querySelectorAll('.zeton').forEach(z => z.remove()); $('#m').className = ''; $('#m').innerHTML = html; scrollTo(0, 0); }
 const klik = (s, f) => document.querySelectorAll(s).forEach(b => b.onclick = () => f(b));
 const wyb = (grupa, wart, napis, on = false, kl = '') => `<button class="wyb ${kl}" data-${grupa}="${wart}" aria-pressed="${on}">${napis}</button>`;
 
@@ -278,11 +278,11 @@ function nowaGra() {
 }
 function nastepna() {
   if (gra.nr >= gra.rundy || !gra.kolejka.length) return ekranKoniec();
-  gra.nr++; wezUtwor(); nowaRunda();
+  gra.nr++; wezUtwor(); nowaRunda(); bezDotyku();   // drugie dotknięcie „Następna runda” trafiłoby w punkty
 }
 function nowaRunda() { zeruj(); zapisz(); ust.ukryj && lezy !== null ? czekajNaPolozenie() : ekranGotowi(); }
 /** Czyści zgłoszenia. W trybie „po kolei” pierwszeństwo ma od razu osoba, której jest runda. */
-function zeruj() { gra.wpisy = {}; gra.obrot = false; gra.odpadlo = 0; gra.dogr = false; gra.pkt1 = null; gra.limit = null; gra.zle = null; gra.punkty = {}; gra.okno = null; gra.e = 'cisza'; gra.akt = false; gra.zgl = null; gra.kto = null; gra.kol = gra.tryb === 'kolej' ? [(gra.nr - 1) % gra.gracze.length] : []; }
+function zeruj() { gra.wpisy = {}; gra.obrot = false; gra.odpadlo = 0; gra.dogr = false; gra.pkt1 = null; gra.limit = null; gra.zle = null; gra.punkty = {}; gra.pokazane = {}; gra.okno = null; gra.e = 'cisza'; gra.akt = false; gra.zgl = null; gra.kto = null; gra.kol = gra.tryb === 'kolej' ? [(gra.nr - 1) % gra.gracze.length] : []; }
 /** Muzyka ruszyła: od teraz działają przyciski w telefonach graczy. */
 function ruszylo() {
   gra.e = 'gra'; gra.akt = true; gra.okno = gra.dogr ? performance.now() + DOGRYWKA * 1000 : null; nadaj();
@@ -290,7 +290,7 @@ function ruszylo() {
 }
 /** Punkty za trwającą rundę widać od razu, ale na stałe dopisujemy je dopiero przy przejściu dalej, bo prowadzący może poprawić ocenę. */
 const punktow = (g, i) => Math.max(0, g.p + (gra.punkty?.[i] || 0));
-function dolicz() { for (const [i, p] of Object.entries(gra.punkty || {})) gra.gracze[i].p = Math.max(0, gra.gracze[i].p + p); gra.punkty = {}; }
+function dolicz() { for (const [i, p] of Object.entries(gra.punkty || {})) gra.gracze[i].p += p; for (const g of gra.gracze) g.p = Math.max(0, g.p); gra.punkty = {}; }
 
 // ---------- zapis gry ----------
 function zapisz() {
@@ -322,7 +322,40 @@ function zastap() {
   wezUtwor();
 }
 const pasek = () => `<div class="pasek"><b>Runda ${gra.nr} z ${gra.rundy}</b><button id="wyjdz">Zakończ grę</button></div>`;
-const wyniki = () => `<button class="wyniki" onclick="poprawWynik()">${gra.gracze.map((g, i) => `<span>${esc(g.n)}${g.obs ? ' (obsługuje)' : ''} <b>${punktow(g, i)}</b></span>`).join('')}<i>Popraw</i></button>`;
+/** Kafelki z punktami: żółty ma ten, kto zdobył punkty w tej rundzie. */
+function wyniki() {
+  const p = gra.gracze.map(punktow), ile = p.length, naj = Math.max(...p), sam = ile > 1 && naj > 0 && p.filter(x => x === naj).length === 1, o = gra.gracze.find(g => g.obs);
+  return `<button class="wyniki" onclick="poprawWynik()"><span class="kafle${ile > 4 ? ' duzo' : ile === 4 ? ' cztery' : ''}" style="--n:${ile > 4 ? Math.ceil(ile / 2) : ile}">${gra.gracze.map((g, i) => `<span class="kaf${gra.punkty?.[i] ? ' zdobyl' : ''}${sam && gra.e === 'odp' && ile <= 4 && p[i] === naj ? ' prow' : ''}"><small>${esc(g.n)}</small><b>${p[i]}</b></span>`).join('')}</span><span class="podkaf"><span>${o ? `Obsługuje: ${esc(o.n)}` : ''}</span><i>Popraw</i></span></button>`;
+}
+/** Odświeża kafelki, a punkty, których jeszcze nie było widać, dolatują na konto. */
+function pokazPunkty() {
+  $('.wyniki').outerHTML = wyniki();
+  const nowe = Object.entries(gra.punkty).filter(([i, p]) => gra.pokazane[i] !== p), k = document.querySelectorAll('.kaf'); gra.pokazane = {...gra.punkty};
+  document.querySelectorAll('.zeton').forEach(z => z.remove()); $('.zdobyte')?.classList.remove('czeka');
+  if (!$('#ekran')) lecaPunkty(nowe.map(([i, p]) => [k[i], p]), $('.zdobyte'));   // żeton nie może przelecieć nad odtwarzaczem
+}
+/** Żetony z punktami lecą ze środka ekranu na kafelki graczy. Ekran pokazuje już nowy wynik; lot tylko na chwilę cofa liczbę. lista: [kafelek, ile] */
+function lecaPunkty(lista, skad) {
+  if (!lista[0]?.[0].offsetWidth || !document.body.animate || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  skad?.classList.add('czeka');
+  const na = (x, y, reszta) => `translate(${x - 44}px,${y - 44}px) ${reszta}`;
+  lista.forEach(([k, ile], nr) => {
+    const b = k.querySelector('b'), jest = +b.textContent, bylo = Math.max(0, jest - ile), s = skad?.getBoundingClientRect(), z = document.createElement('div');
+    b.textContent = bylo; k.classList.add('czeka'); z.className = 'zeton'; z.textContent = `+${ile}`; z.setAttribute('aria-hidden', 'true'); document.body.append(z);
+    const x = (s ? s.left + s.width / 2 : innerWidth / 2) + (nr - (lista.length - 1) / 2) * Math.min(80, 260 / lista.length), y = s ? s.top + s.height / 2 + 24 : innerHeight / 2;
+    const doszedl = () => {
+      z.remove(); k.classList.remove('czeka'); if (nr === lista.length - 1) skad?.classList.remove('czeka');
+      b.innerHTML = `<s>${bylo}→</s>${jest}`; setTimeout(() => { b.textContent = jest; }, 900);
+      k.insertAdjacentHTML('beforeend', '<svg class="promienie" viewBox="0 0 120 50" aria-hidden="true"><path d="M60 24V4M36 29 24 12M84 29l12-17M20 42 2 34M100 42l18-8"/></svg>'); setTimeout(() => k.querySelector('.promienie')?.remove(), 900);
+      k.animate([{transform:'none'}, {transform:'translateY(-14px) scale(1.18)', offset:.25}, {transform:'translateY(-14px) scale(1.18)', offset:.75}, {transform:'none'}], {duration:900, easing:'ease-out'});
+    };
+    // Cel mierzymy dopiero przed lotem: po wpisaniu odpowiedzi chowa się klawiatura i kafelki zjeżdżają niżej.
+    z.animate([{transform:na(x, y, 'scale(0)')}, {transform:na(x, y, 'scale(1.15)'), offset:.32}, {transform:na(x, y, 'scale(1)')}], {duration:650, delay:nr * 350, fill:'both'}).onfinish = () => {
+      const r = k.getBoundingClientRect(); if (!r.width || !z.isConnected) return doszedl();
+      z.animate([{transform:na(x, y, 'scale(1)')}, {transform:na(r.left + r.width / 2, r.top + r.height / 2, 'scale(.6) rotate(20deg)')}], {duration:650, easing:'cubic-bezier(.5,-.25,.8,.6)', fill:'both'}).onfinish = doszedl;
+    };
+  });
+}
 const pktPierwszego = () => gra.hint || gra.dogr ? 1 : 2;
 const imie = i => esc(gra.gracze[i].n);
 function poprawWynik() {
@@ -331,7 +364,7 @@ function poprawWynik() {
   const rysuj = () => { d.innerHTML = `<h2>Popraw wynik</h2><div class="punkty">${gra.gracze.map((g, i) => `<span>${esc(g.n)}</span><button data-m="${i}" aria-label="Odejmij punkt: ${esc(g.n)}">−</button><b>${punktow(g, i)}</b><button data-pl="${i}" aria-label="Dodaj punkt: ${esc(g.n)}">+</button>`).join('')}</div><button class="glowny" id="gotowe">Gotowe</button>`;
     const o = (s, v) => d.querySelectorAll(`[data-${s}]`).forEach(b => b.onclick = () => { const i = b.dataset[s], g = gra.gracze[i]; g.p = Math.max(-(gra.punkty?.[i] || 0), g.p + v); rysuj(); });
     o('m', -1); o('pl', 1); d.querySelector('#gotowe').onclick = () => d.close(); };
-  d.onclose = () => { d.remove(); if (gra) { $('.wyniki').outerHTML = wyniki(); zapiszWynik(); nadaj(); } };
+  d.onclose = () => { d.remove(); if (gra) { const e = $('.wyniki'); if (e) e.outerHTML = wyniki(); zapiszWynik(); nadaj(); } };
   rysuj(); d.showModal();
 }
 function zapiszWynik() { const z = pamiec.get('zapis', null); if (z) { z.gracze = gra.gracze; pamiec.set('zapis', z); } }
@@ -607,11 +640,13 @@ function ekranZgaduj(info = '') {
   klik('#wyjdz', wyjdz); nadaj();
   if (przejmij) odliczPrzejecie(krok);
 }
-const stopkaOdp = czeka => `<div id="dalej-gra"><button id="sluchaj">Posłuchaj od początku</button></div>
-    <button class="glowny" id="dalej" ${czeka ? 'disabled' : ''}>${gra.nr >= gra.rundy ? 'Zobacz wyniki' : 'Następna runda'}</button>${wyniki()}`;
+/** Dół ekranu z odpowiedzią: punkty i „Następna runda” widać zawsze, także gdy reszta się przewija. */
+const stopkaOdp = (czeka, obok = '') => `<div class="rzad rowno">${obok}<button id="sluchaj">Posłuchaj od początku</button></div><div id="dalej-gra"></div>
+    <div class="stopa">${wyniki()}<button class="glowny" id="dalej" ${czeka ? 'disabled' : ''}>${gra.nr >= gra.rundy ? 'Zobacz wyniki' : 'Następna runda'}</button></div>`;
 function podepnijSluchaj() {
   const u = gra.u;
-  klik('#sluchaj', () => { $('#dalej-gra').innerHTML = '<div id="ekran"></div><p id="stan" class="cichy"></p>'; graj(u, 0, null).catch(() => { const s = $('#stan'); if (s) s.textContent = 'Nie udało się odtworzyć.'; }); });
+  klik('#sluchaj', b => { b.remove(); $('.stopa').classList.add('zwykla');   // dół nie może zasłaniać odtwarzacza
+    $('#dalej-gra').innerHTML = '<div id="ekran"></div><p id="stan" class="cichy"></p>'; pokazPunkty(); graj(u, 0, null).catch(() => { const s = $('#stan'); if (s) s.textContent = 'Nie udało się odtworzyć.'; }); });
 }
 /** Odsłonięcie po podpowiedziach: gra sama zaznacza, kto trafił, a prowadzący może to zmienić. */
 function ekranOdpowiedzTypy() {
@@ -619,7 +654,7 @@ function ekranOdpowiedzTypy() {
   gra.e = 'odp'; gra.akt = false; gra.zgl = null; licz();
   // Gra mówi, kto dostaje punkt. Imiona do zmiany pokazują się dopiero po „Popraw ocenę”, żeby dotknięcie swojego imienia nie dodało punktu.
   const l = [...trafili], kto = l.length > 1 ? `${l.slice(0, -1).map(imie).join(', ')} i ${imie(l.at(-1))} dostają po 1 pkt.` : l.length ? `${imie(l[0])} dostaje 1 pkt.` : 'Nikt nie dostaje punktu.';
-  const wynik = `<div class="info wynik"><h2>${l.length ? 'Dobrze!' : Object.keys(gra.typy).length ? 'Niestety, nie.' : 'Nikt nie odpowiedział.'}</h2><p><b>${kto}</b></p>
+  const wynik = `<div class="info wynik"><h2>${l.length ? 'Dobrze!' : Object.keys(gra.typy).length ? 'Niestety, nie.' : 'Nikt nie odpowiedział.'}</h2><p class="zdobyte"><b>${kto}</b></p>
     <ul>${gra.gracze.map((g, i) => `<li>${imie(i)}: ${gra.typy[i] ? `${trafili.has(i) ? '✓' : '✗'} ${esc(gra.hint[gra.typy[i].o])}` : 'bez odpowiedzi'}</li>`).join('')}</ul></div><button id="popraw">Popraw ocenę</button>`;
   pokaz(`${pasek()}
     <div class="karta"><h2>${esc(u.wykonawca)}</h2><p>${esc(u.tytul)}, ${u.rok}</p></div>
@@ -629,9 +664,9 @@ function ekranOdpowiedzTypy() {
     const opis = i => trafili.has(i) ? '+1 pkt' : '0 pkt';
     $('#wybor').innerHTML = `<h3>Kto ma dostać punkt?</h3><p class="cichy" style="margin-bottom:9px">Dotknij imienia, żeby dodać albo zabrać punkt za tę rundę.</p>
       <div class="troje">${gra.gracze.map((g, i) => `<button class="wyb trud" data-k="${i}" aria-pressed="${trafili.has(i)}">${imie(i)}<small>${opis(i)}</small></button>`).join('')}</div>`;
-    klik('[data-k]', b => { const i = +b.dataset.k; trafili.has(i) ? trafili.delete(i) : trafili.add(i); b.setAttribute('aria-pressed', trafili.has(i)); b.querySelector('small').textContent = opis(i); licz(); $('.wyniki').outerHTML = wyniki(); nadaj(); });
+    klik('[data-k]', b => { const i = +b.dataset.k; trafili.has(i) ? trafili.delete(i) : trafili.add(i); b.setAttribute('aria-pressed', trafili.has(i)); b.querySelector('small').textContent = opis(i); licz(); pokazPunkty(); nadaj(); });
   });
-  podepnijSluchaj();
+  podepnijSluchaj(); pokazPunkty();
   klik('#dalej', () => { dolicz(); nastepna(); });
   klik('#wyjdz', wyjdz); nadaj();
 }
@@ -639,11 +674,11 @@ function ekranOdpowiedzTypy() {
 function ekranFinal(i, pkt, popraw) {
   const u = gra.u, x = gra.wpisy[i], zle = gra.kol.filter(j => j !== i && gra.wpisy[j]);
   const lista = zle.map(j => `<li>${imie(j)}: ${gra.wpisy[j] === '—' ? 'nie wie' : `✗ ${esc(gra.wpisy[j])}`}</li>`).join('');
-  pokaz(`${pasek()}<div class="srodek centr" role="status">${i >= 0 ? `<div class="wielki">DOBRZE</div><p class="wiekszy">${imie(i)} odpowiada:${x && x !== '—' && uprosc(x) !== uprosc(u.wykonawca) ? ` ${esc(x)}` : ''}</p>` : '<h2>Nikt nie zgadł</h2><p class="wiekszy">To śpiewa</p>'}
+  pokaz(`${pasek()}<div class="srodek centr ciasny" role="status">${i >= 0 ? `<div class="wielki">DOBRZE</div><p class="wiekszy">${imie(i)} odpowiada:${x && x !== '—' && uprosc(x) !== uprosc(u.wykonawca) ? ` ${esc(x)}` : ''}</p>` : '<h2>Nikt nie zgadł</h2><p class="wiekszy">To śpiewa</p>'}
     <h2 class="podany${i >= 0 ? '' : ' czerwony'}">${esc(u.wykonawca)}</h2><p class="wiekszy">„${esc(u.tytul)}”, ${u.rok}</p>
-    ${i >= 0 ? `<h2 class="zloty">${imie(i)}: +${pkt} pkt</h2>` : lista ? `<ul class="bledy">${lista}</ul>` : ''}</div>
-    <button id="popraw">Popraw ocenę</button>${stopkaOdp(false)}`, i >= 0 ? 'mor' : '');
-  klik('#popraw', popraw); podepnijSluchaj(); klik('#dalej', () => { dolicz(); nastepna(); }); klik('#wyjdz', wyjdz); nadaj();
+    ${i >= 0 ? `<h2 class="zloty zdobyte">${imie(i)}: +${pkt} pkt</h2>` : lista ? `<ul class="bledy">${lista}</ul>` : ''}</div>
+    ${stopkaOdp(false, '<button id="popraw">Popraw ocenę</button>')}`, i >= 0 ? 'mor' : '');
+  klik('#popraw', popraw); podepnijSluchaj(); pokazPunkty(); klik('#dalej', () => { dolicz(); nastepna(); }); klik('#wyjdz', wyjdz); nadaj();
 }
 function ekranOdpowiedz() {
   if (gra.hint && (gra.tryb !== 'kto' || gra.czyj === undefined)) return ekranOdpowiedzTypy();
@@ -674,9 +709,9 @@ function ekranOdpowiedz() {
   function podepnijWybor() {
     const podepnij = () => klik('[data-k]', x => {
       gra.kto = +x.dataset.k; licz(); document.querySelectorAll('[data-k]').forEach(y => y.setAttribute('aria-pressed', y === x));
-      $('#dalej').disabled = false; $('.wyniki').outerHTML = wyniki(); nadaj();
+      $('#dalej').disabled = false; pokazPunkty(); nadaj();
     });
-    podepnij(); podepnijSluchaj();
+    podepnij(); podepnijSluchaj(); pokazPunkty();
     klik('#popraw', () => { $('#wybor').innerHTML = pelny; podepnij(); });
     klik('#dalej', () => { dolicz(); nastepna(); }); klik('#wyjdz', wyjdz); nadaj();
   }
@@ -687,7 +722,7 @@ function ekranKoniec() {
   const naglowek = t.length === 1 ? 'Koniec gry!' : t[0].p === 0 ? 'Nikt nie zgadł!' : naj.length > 1 ? 'Remis!' : `Wygrywa ${esc(t[0].n)}!`;
   nadaj({e:'koniec', nag:naglowek.replace(/&#(\d+);/g, (_, k) => String.fromCharCode(k)), akt:false, kol:[], w:t.map(g => [g.n, g.p])});
   gra = null; pamiec.set('zapis', null);
-  pokaz(`<div class="srodek"><h1>${naglowek}</h1><ol class="tabela">${t.map(g => `<li><span>${esc(g.n)}</span><span>${g.p} pkt</span></li>`).join('')}</ol>
+  pokaz(`<div class="srodek"><h1>${naglowek}</h1><ol class="tabela">${t.map(g => `<li><span>${esc(g.n)}</span><b>${g.p} pkt</b></li>`).join('')}</ol>
     <button class="glowny" id="jeszcze">Gramy jeszcze raz</button><button id="zmien">Zmień ustawienia</button></div>`);
   klik('#jeszcze', nowaGra); klik('#zmien', () => ekranStart());
 }
