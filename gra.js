@@ -512,21 +512,21 @@ const DOGRYWKA = 5, CZAS_OCENY = 3000, CZAS_ODP = 30;
 const bezTelefonu = () => gra.gracze.map((g, i) => i).filter(i => !gra.kol.includes(i) && !maTelefon(gra.gracze[i].n)).sort((a, b) => !!gra.gracze[b].obs - !!gra.gracze[a].obs);
 const KLODKA = '<svg class="klodka" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="4" y="10.5" width="16" height="11" rx="2" fill="currentColor"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/></svg>';
 const przyciskPodp = i => zostaloPodp(i) ? `<button id="hint">Pokaż 4 wykonawców (1 pkt, ${zostaloPodp(i) === 1 ? 'została 1' : `zostały ${zostaloPodp(i)}`})</button>` : `<button id="hint" disabled>${imie(i)} nie ma już podpowiedzi</button>`;
-/** Ktoś się zgłosił: jego imię na cały ekran, a reszta czeka. tutaj = prowadzący wpisuje za osobę, która ma swój telefon. */
-function ekranBlokada(tutaj = false) {
-  const ma = odpowiada(), tel = maTelefon(gra.gracze[ma].n) && !tutaj;
+/** Ktoś się zgłosił: jego imię na cały ekran, a reszta czeka. Kto ma swój telefon, odpowiada tylko na nim, a ten ekran nie ma wtedy żadnych przycisków. */
+function ekranBlokada() {
+  const ma = odpowiada(), tel = maTelefon(gra.gracze[ma].n);
   if (!gra.limit) { gra.limit = {do:performance.now() + CZAS_ODP * 1000, pip:6}; pilnujCzasu(gra, gra.limit); }   // podpowiedź ani zmiana ekranu nie dają dodatkowego czasu
+  const zerwany = !tel && gra.limit.tel; gra.limit.tel = tel || zerwany; gra.limit.teraz = tel;
   const opis = tel ? `${gra.hint ? 'Wybiera z 4 podpowiedzi' : 'Wpisuje odpowiedź'} w swoim telefonie.${gra.gracze.length > 2 ? ' Nikt inny nie może teraz odpowiadać.' : ''}`
-    : `${gra.hint ? 'Dotknij swojej odpowiedzi.' : 'Wpisz, kto to śpiewa.'} Jest jedna próba, za <b>${pktPierwszego()} pkt</b>.`;
+    : `${zerwany ? `Telefon gracza ${imie(ma)} stracił połączenie. ` : ''}${gra.hint ? 'Dotknij swojej odpowiedzi.' : 'Wpisz, kto to śpiewa.'} Jest jedna próba, za <b>${pktPierwszego()} pkt</b>.`;
   pokaz(`${pasek()}<div class="srodek"><div class="centr">${tel ? KLODKA : ''}<h2>Odpowiada</h2><div class="wielki zloty">${imie(ma)}</div><p class="wiekszy">${opis}</p><div class="licznik${tel ? '' : ' maly'}" id="czas" aria-label="Pozostały czas">${zostaloCzasu()} s</div></div>
     ${tel ? '' : gra.hint ? `<div class="opcje">${gra.hint.map((o, k) => `<button data-moja="${k}">${esc(o)}</button>`).join('')}</div>`
       : `<form id="wpisz" class="opcje"><input id="wpis" maxlength="50" placeholder="Zespół lub wykonawca" aria-label="${imie(ma)}: zespół lub wykonawca" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="glowny" id="odp" disabled>Sprawdź odpowiedź</button></form>`}
-    ${gra.hint || gra.dogr ? '' : przyciskPodp(ma)}
-    ${tel ? `<button id="tutaj">${gra.hint ? 'Wybierz' : 'Wpisz'} odpowiedź na tym telefonie</button>` : ''}
-    <button id="niewie">${imie(ma)} nie wie</button>
+    ${tel || gra.hint || gra.dogr ? '' : przyciskPodp(ma)}
+    ${tel ? '' : `<button id="niewie">${imie(ma)} nie wie</button>`}
     ${gra.obrot && gra.gracze[ma].obs && !gra.hint ? '<button id="nieja">To nie ja, zgłosił się ktoś inny</button>' : ''}</div>${wyniki()}`, 'tusz');
   const odpowiedz = x => { if (!gra.wpisy[ma]) { gra.wpisy[ma] = x; ocen(); } };
-  klik('#hint', () => { podpowiedz(); bezDotyku(); }); klik('#tutaj', () => { ekranBlokada(true); $('#wpis')?.focus(); }); klik('#niewie', () => odpowiedz('—'));
+  klik('#hint', () => { podpowiedz(); bezDotyku(); }); klik('#niewie', () => odpowiedz('—'));
   klik('[data-moja]', b => odpowiedz(gra.hint[+b.dataset.moja]));
   klik('#nieja', () => { gra.obrot = false; gra.limit = null; gra.kol.pop(); gra.dogr ? ekranKtoDogrywka() : ekranKtoSieZglasza(); });
   if ($('#wpis')) {
@@ -534,6 +534,11 @@ function ekranBlokada(tutaj = false) {
     $('#wpisz').onsubmit = e => { e.preventDefault(); const x = $('#wpis').value.trim(); if (x) odpowiedz(x); };
   }
   klik('#wyjdz', wyjdz); nadaj();
+}
+/** Telefon osoby, która odpowiada, stracił połączenie albo wrócił: odpowiedź przechodzi tutaj albo z powrotem do niej. Zaczęty tu wpis zostaje. */
+function odswiezBlokade() {
+  if (gra?.tryb !== 'kto' || gra.e !== 'gra' || gra.osobno || !gra.limit || odpowiada() === undefined || $('#wpis')?.value.trim()) return;
+  if (maTelefon(gra.gracze[odpowiada()].n) !== gra.limit.teraz) { ekranBlokada(); bezDotyku(); }
 }
 const zostaloCzasu = () => Math.max(0, Math.ceil((gra.limit.do - performance.now()) / 1000));
 /** 30 s na odpowiedź. Po czasie liczy się to, co jest wpisane; telefon gracza wysyła swój wpis sam, więc ma na to 0,8 s zapasu. */

@@ -44,7 +44,7 @@ function zTelefonu(id, w, t) {
     const i = gra.gracze.findIndex(g => g.n === piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
     if (gra.osobno) { if (x && (x === '—' || !gra.osobno.hinty[i])) odpowiedzOsobno(i, x); return wyslijMoje(i); }
     if (!gra.kol.includes(i) || !x) return;
-    const teraz = gra.e === 'gra' && !gra.hint && i === odpowiada() && !gra.wpisy[i];   // telefon mógł wysłać ją drugi raz, bo nie dostał potwierdzenia
+    const teraz = gra.e === 'gra' && (!gra.hint || x === '—') && i === odpowiada() && !gra.wpisy[i];   // telefon mógł wysłać ją drugi raz, bo nie dostał potwierdzenia
     if (teraz) gra.wpisy[i] = x;
     polec({co:'do', id, tekst:JSON.stringify({wpis:gra.wpisy[i] ?? ''})});
     if (teraz) ocen();
@@ -60,8 +60,8 @@ function zTelefonu(id, w, t) {
     if (i === odpowiada() && !gra.wpisy[i]) { gra.wpisy[i] = gra.hint[w.i]; ocen(); }   // wybiera tylko osoba, która się zgłosiła, raz
   }
 }
-/** Podpowiedź może wziąć osoba, która się zgłosiła, dopóki ma ten przycisk także prowadzący. */
-const moznaPodp = () => gra?.e === 'gra' && !gra.osobno && !gra.hint && !!$('#hint') && !$('#hint').disabled;
+/** Podpowiedź może wziąć tylko osoba, która się zgłosiła, i nie w dogrywce. */
+const moznaPodp = () => gra?.e === 'gra' && gra.tryb === 'kto' && !gra.osobno && !gra.hint && !gra.dogr && odpowiada() !== undefined && zostaloPodp(odpowiada()) > 0;
 /** „Każdy odpowiada sam”: mówi telefonowi gracza tylko o nim: jego 4 podpowiedzi, ile mu zostało i co wysłał. */
 function wyslijMoje(i) {
   const o = gra?.osobno, n = gra?.gracze[i]?.n; if (!o || !n) return;
@@ -116,7 +116,7 @@ function nadaj(koniec) {
 function odswiezSiec() {
   rysujListe(); rysujSiec(); $('#gracze')?.dispatchEvent(new Event('zmiana'));
   if (gra && $('.wyniki')) $('.wyniki').outerHTML = wyniki();
-  odswiezOsobno(); if (!$('#jeszcze')) nadaj();
+  odswiezOsobno(); odswiezBlokade(); if (!$('#jeszcze')) nadaj();
 }
 // Adres zmienia się po włączeniu Wi-Fi albo hotspotu, więc na ekranie startowym i w ustawieniach sprawdzamy go co kilka sekund.
 setInterval(() => { if (port && !gra && ust.tryb === 'kto' && ($('#lista') || $('#gotowe')) && !document.hidden) polec({co:'serwer', wl:true}); }, 3000);
@@ -184,7 +184,7 @@ function ekranPomoc(powrot = ekranStart) {
     <section class="pomoc"><h2>3. Pozostałe telefony</h2>
       <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
       <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
-    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. </p><p>Gdy muzyka się skończy i nikt się nie zgłosi, <b>każdy odpowiada sam</b> na swoim telefonie i ma na to 30 sekund. Wpisana nazwa daje 2 punkty. Można też wybrać <b>1 z 4 wykonawców</b> za 1 punkt: widzi ich tylko ta osoba. Każdy ma <b>2 takie podpowiedzi na całą grę</b>. Wynik pojawia się, gdy odpowiedzą wszyscy.</p><p>Gdy ktoś się zgłosi, pozostali mają blokadę, a ta osoba ma <b>30 sekund</b> na odpowiedź. Jej odpowiedź i ocenę widać na wszystkich telefonach. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p></section>
+    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. </p><p>Gdy muzyka się skończy i nikt się nie zgłosi, <b>każdy odpowiada sam</b> na swoim telefonie i ma na to 30 sekund. Wpisana nazwa daje 2 punkty. Można też wybrać <b>1 z 4 wykonawców</b> za 1 punkt: widzi ich tylko ta osoba. Każdy ma <b>2 takie podpowiedzi na całą grę</b>. Wynik pojawia się, gdy odpowiedzą wszyscy.</p><p>Gdy ktoś się zgłosi, pozostali mają blokadę, a ta osoba ma <b>30 sekund</b> na odpowiedź. Kto ma swój telefon, odpowiada i bierze podpowiedź tylko na nim. Jej odpowiedź i ocenę widać na wszystkich telefonach. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p></section>
     <section class="pomoc"><h2>Telefon nie widzi gry?</h2><ul>
       <li>Sprawdź, czy oba telefony są w tej samej sieci.</li><li>Zeskanuj kod QR albo przepisz kod gry z telefonu prowadzącego.</li><li>Wyłącz VPN, jeśli go używasz.</li><li>Na telefonie prowadzącym gra musi być otwarta.</li></ul></section>
     <button class="glowny" id="rozumiem">Rozumiem</button>`);
