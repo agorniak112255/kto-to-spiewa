@@ -109,6 +109,9 @@ function pip(f = 660, t = .12) {
     o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + t);
   } catch {}
 }
+/** Aplikacja wibruje sama, bo przeglądarka milczy przy wyciszonym telefonie. iPhone nie pozwala stronom wibrować, tam zostaje dłuższy dźwięk. */
+function wibruj(ms) { if (port) polec({co:'wibruj', ms}); else try { navigator.vibrate?.(ms); } catch {} }
+const poSygnale = () => WEB ? 'po sygnale' : 'gdy telefon zawibruje';
 let ytApi;
 function ladujYT() {
   return ytApi ??= new Promise((ok, zle) => {
@@ -280,7 +283,7 @@ function ekranUst(co) {
       b.setAttribute('aria-pressed', d.wm ? ust.minS === +d.wm : d.ko ? ust.karaOd === +d.ko : d.ka ? ust.kara === +d.ka : d.j ? ust.przejecie === (d.j === '1') : d.obs ? ust.obs === +d.obs : d.g ? ust.gatunki.includes(d.g) : d.d ? ust.dekady.includes(+d.d) : d.p ? ust.pl === +d.p : d.u ? ust.ukryj === (d.u === '1') : d.t ? ust.trud === d.t : d.z ? ust.tryb === d.z : d.o ? naOsobe() === +d.o : ust.rundy === +d.r); });
     if (co === 'zasady') { $('#r-kolej').hidden = $('#r-prz').hidden = ust.tryb !== 'kolej'; $('#r-kto').hidden = $('#r-min').hidden = $('#r-kara').hidden = $('#r-dogr').hidden = ust.tryb !== 'kto'; $('#r-ile').hidden = !ust.karaOd;
       const m = minSlu(ust);
-      $('#min-opis').textContent = !ust.minS ? '„WIEM!” działa od początku muzyki.' : `Po ${m} s zabrzmi krótki sygnał i „WIEM!” zadziała.${m < ust.minS ? ` Fragment trwa teraz tylko ${TRUD[ust.trud].s} s.` : ''}`;
+      $('#min-opis').textContent = !ust.minS ? '„WIEM!” działa od początku muzyki.' : `Po ${m} s ${WEB ? 'zabrzmi sygnał' : 'ten telefon zawibruje'} i „WIEM!” zadziała.${m < ust.minS ? ` Fragment trwa teraz tylko ${TRUD[ust.trud].s} s.` : ''}`;
       $('#kara-opis').textContent = !ust.karaOd ? 'Zła odpowiedź nic nie kosztuje.' : `Każdy ma własny licznik pudeł na całą grę. ${ust.karaOd > 1 ? `${ust.karaOd === 2 ? 'Pierwsze jest' : `Pierwsze ${ust.karaOd - 1} są`} za darmo, następne kosztują` : 'Każde kosztuje'} ${lp(ust.kara)} pkt.`; if ($('#pokazkod')) $('#pokazkod').hidden = ust.tryb !== 'kto'; }
     rysujSiec(); rysujIle(); pamiec.set('ust2', ust);
   }
@@ -310,13 +313,13 @@ function ruszylo() {
   if (gra.dogr) odliczDogrywke(krok);
   if (ms) otworzZgloszenia(gra, gra.czekaj, krok);
 }
-/** Najpierw trzeba posłuchać (ustawienie „Od kiedy można się zgłosić”). Potem krótki sygnał, bo telefon prowadzący leży ekranem do dołu. */
+/** Najpierw trzeba posłuchać (ustawienie „Od kiedy można się zgłosić”). Potem wibracja i dźwięk, bo telefon prowadzący leży ekranem do dołu. */
 function otworzZgloszenia(ta, czekaj, moj) {
   if (gra !== ta || gra.czekaj !== czekaj || krok !== moj) return;
   // Liczy się zagrana muzyka, więc zacięcie albo reklama wydłuża czekanie. Telefony dowiadują się o tym, gdy ich odliczanie rozjedzie się o sekundę.
   const ms = gra.zagrano === undefined ? czekaj - performance.now() : gra.minMs - gra.zagrano, s = $('#stan');
   if (ms > 0 && Math.abs(gra.czekaj - performance.now() - ms) > 1000) { czekaj = gra.czekaj = performance.now() + ms; nadaj(); }
-  if (ms <= 0) { gra.czekaj = null; gra.akt = true; if (s) s.textContent = 'Można się zgłaszać!'; pip(1320, .1); return nadaj(); }
+  if (ms <= 0) { gra.czekaj = null; gra.akt = true; if (s) s.textContent = 'Można się zgłaszać!'; pip(1320, WEB ? .4 : .1); wibruj(400); return nadaj(); }
   if (s) s.textContent = `Słuchajcie. „WIEM!” za ${Math.ceil(ms / 1000)} s.`;
   setTimeout(otworzZgloszenia, Math.min(ms, 150), ta, czekaj, moj);
 }
@@ -441,16 +444,16 @@ function ekranGotowi(blad = '', zmiana = false) {
   klik('#inny', () => { zastap(); zapisz(); ekranGotowi(); });
   klik('#pusc', odliczaj); klik('#wyjdz', wyjdz);
 }
-const oCzekaniu = () => gra.tryb === 'kto' && !gra.drugi && minSlu(gra.zas, gra.t) ? ` Zgłosić się można po ${minSlu(gra.zas, gra.t)} s muzyki, po krótkim sygnale.` : '';
+const oCzekaniu = () => gra.tryb === 'kto' && !gra.drugi && minSlu(gra.zas, gra.t) ? ` Zgłosić się można po ${minSlu(gra.zas, gra.t)} s muzyki, ${poSygnale()}.` : '';
 const czyjaKolej = () => gra.tryb === 'kto' ? 'Kto pierwszy?' : `Teraz: ${imie((gra.nr - 1) % gra.gracze.length)}`;
 function odliczaj() { return !ust.ukryj ? puszczaj() : lezy !== null ? czekajNaPolozenie() : odliczajSekundy(); }
 function czekajNaPolozenie() {
   if (przygotujUtwor(czekajNaPolozenie)) return;
-  nadaj(); const info = gra.zaWczesnie ? `<p class="info"><b>Za wcześnie!</b> Zgłosić się można po ${minSlu(gra.zas, gra.t)} s muzyki, po krótkim sygnale. Fragment zagra od nowa.</p>` : ''; gra.zaWczesnie = false;
+  nadaj(); const info = gra.zaWczesnie ? `<p class="info"><b>Za wcześnie!</b> Zgłosić się można po ${minSlu(gra.zas, gra.t)} s muzyki, ${poSygnale()}. Fragment zagra od nowa.</p>` : ''; gra.zaWczesnie = false;
   if (gra.dogr) pokaz(`${pasek()}<div class="srodek centr"><h2 class="wielki">Dogrywka!</h2><p class="wiekszy">Obróć telefon <b>ekranem do dołu</b>. Muzyka ruszy sama na 5 sekund.</p>
     <p class="wiekszy">${obrotToWiem() ? 'Wiesz? Obróć go z powrotem.' : 'Dwa szybkie sygnały oznaczają koniec.'}${bezTelefonu().some(i => !gra.gracze[i].obs) ? ` Gdy ktoś zawoła na głos, też obróć telefon${obrotToWiem() ? ' i dotknij „To nie ja”' : ''}.` : ''}</p></div>${wyniki()}`, 'miod');
   else   pokaz(`${pasek()}<div class="srodek">${info}<div class="winyl kreci"><span>↓</span></div>
-    <div class="centr"><h2>${czyjaKolej()}</h2><p>${obrotToWiem() ? '<b>Obróć telefon ekranem do dołu.</b> Możesz trzymać go w ręce. Muzyka ruszy sama.</p><p style="margin-top:12px"><b>Gdy wiesz, obróć go z powrotem:</b> to Twoje „WIEM!”. ' + (minSlu(gra.zas, gra.t) && !gra.drugi ? `Działa po ${minSlu(gra.zas, gra.t)} s muzyki, po krótkim sygnale. ` : '') + 'Dwa szybkie sygnały oznaczają koniec fragmentu.' + (gra.gracze.some(g => !g.obs && !maTelefon(g.n)) ? ' Gdy ktoś zawoła na głos, też obróć telefon i dotknij „To nie ja”.' : '') : `<b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie.${oCzekaniu()} ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}`}</p></div></div>${wyniki()}`);
+    <div class="centr"><h2>${czyjaKolej()}</h2><p>${obrotToWiem() ? '<b>Obróć telefon ekranem do dołu.</b> Możesz trzymać go w ręce. Muzyka ruszy sama.</p><p style="margin-top:12px"><b>Gdy wiesz, obróć go z powrotem:</b> to Twoje „WIEM!”. ' + (minSlu(gra.zas, gra.t) && !gra.drugi ? `Działa po ${minSlu(gra.zas, gra.t)} s muzyki, ${poSygnale()}. ` : '') + 'Dwa szybkie sygnały oznaczają koniec fragmentu.' + (gra.gracze.some(g => !g.obs && !maTelefon(g.n)) ? ' Gdy ktoś zawoła na głos, też obróć telefon i dotknij „To nie ja”.' : '') : `<b>Połóż telefon ekranem do dołu.</b> Muzyka ruszy sama, a pojedyncze piknięcia oznaczają ładowanie.${oCzekaniu()} ${gra.tryb === 'kto' ? 'Podnieś go, gdy ktoś się zgłosi albo po dwóch szybkich sygnałach.' : 'Podnieś go po dwóch szybkich sygnałach.'}`}</p></div></div>${wyniki()}`);
   klik('#wyjdz', wyjdz);
   const moj = krok; let t;
   const sprawdz = v => { clearTimeout(t); if (v) t = setTimeout(() => { if (moj === krok && lezy) { pip(); puszczaj(); } }, 700); };
