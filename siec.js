@@ -45,7 +45,7 @@ function zTelefonu(id, w, t) {
     wcisnieto(piloty.get(id).n, h);
   } else if (w.t === 'w' && piloty.has(id) && gra?.tryb === 'kto' && w.r === gra.nr) {
     const i = nrGracza(piloty.get(id).n), x = String(w.x ?? '').trim().slice(0, 50);
-    if (gra.osobno) { if (x && (x === '—' || !gra.osobno.hinty[i])) odpowiedzOsobno(i, x); return wyslijMoje(i); }
+    if (gra.osobno) { if (x && (x === '—' || !gra.osobno.hinty[i])) { if (w.a && !gra.osobno.odp[i]) gra.osobno.auto[i] = true; odpowiedzOsobno(i, x); } return wyslijMoje(i); }
     if (!gra.kol.includes(i) || !x) return;
     const teraz = gra.e === 'gra' && (!gra.hint || x === '—') && i === odpowiada() && !gra.wpisy[i];   // telefon mógł wysłać ją drugi raz, bo nie dostał potwierdzenia
     if (teraz) gra.wpisy[i] = x;
@@ -108,12 +108,13 @@ function nadaj(koniec) {
   if (koniec) ostatniKoniec = koniec;
   if (!port || ust.tryb !== 'kto') return;
   const g = gra, w = koniec || {e:g ? g.e : 'start', r:g?.nr, z:g?.rundy, akt:!!g?.akt, kol:g ? g.kol.slice(g.odpadlo).map(i => g.gracze[i].n) : [],
-    out:g ? g.kol.slice(0, g.odpadlo).map(i => g.gracze[i].n) : [], dogr:g?.dogr || undefined, ms:g?.dogr && g.okno && g.akt && g.e === 'gra' ? Math.max(0, g.okno - performance.now()) : undefined,
+    out:g ? g.kol.slice(0, g.odpadlo).map(i => g.gracze[i].n) : [], dogr:g?.dogr || undefined, min:g?.tryb === 'kto' && !g.dogr && !g.drugi && minSlu(g.zas, g.t) || undefined, za:g?.e === 'gra' && g.czekaj ? Math.max(0, g.czekaj - performance.now()) : undefined, ms:g?.dogr && g.okno && g.akt && g.e === 'gra' ? Math.max(0, g.okno - performance.now()) : undefined,
     osob:g?.osobno && g.e === 'gra' ? {ile:g.gracze.length, czek:czekamyNa().map(i => g.gracze[i].n)} : undefined,
     czas:g?.osobno && g.e === 'gra' ? Math.max(0, g.osobno.do - performance.now()) : g?.e === 'gra' && g.limit && odpowiada() !== undefined ? Math.max(0, g.limit.do - performance.now()) : undefined, zle:g?.e === 'zle' ? g.zle : undefined,
     podp:g?.hint && g.e === 'gra' ? g.hint : undefined, dla:g?.hint && g.czyj !== undefined ? g.gracze[g.czyj].n : undefined,
     mozna:moznaPodp() || undefined, zost:g?.e === 'gra' && !g.hint && odpowiada() !== undefined ? zostaloPodp(odpowiada()) : undefined,
-    odp:g?.e === 'odp' ? {kto:g.u.wykonawca, co:`„${g.u.tytul}”, ${g.u.rok}`, razem:!!g.osobno, pkt:Object.entries(g.punkty).map(([i, p]) => [g.gracze[i].n, p]), lista:listaOdpowiedzi()} : undefined,
+    odp:g?.e === 'odp' ? {kto:g.u.wykonawca, co:`„${g.u.tytul}”, ${g.u.rok}`, razem:!!g.osobno, pkt:Object.entries(g.punkty).filter(x => x[1] > 0).map(([i, p]) => [g.gracze[i].n, p]), lista:listaOdpowiedzi()} : undefined,
+    kary:g && Object.values(g.punkty || {}).some(p => p < 0) ? Object.entries(g.punkty).filter(x => x[1] < 0).map(([i, p]) => [g.gracze[i].n, p]) : undefined,
     w:g ? g.gracze.map((x, i) => [x.n, punktow(x, i)]) : ust.gracze.filter(x => x.trim()).map(x => [x, 0])};
   polec({co:'wszyscy', tekst:JSON.stringify(w)});
 }
@@ -189,7 +190,7 @@ function ekranPomoc(powrot = ekranStart) {
     <section class="pomoc"><h2>3. Pozostałe telefony</h2>
       <h3>Z aplikacją</h3><p>Naciśnij <b>„Dołącz do serwera gry”</b>, wpisz imię i zeskanuj kod QR z telefonu prowadzącego albo wybierz znalezioną grę.</p>
       <h3>iPhone albo bez aplikacji</h3><p>Skieruj zwykły aparat na kod QR i otwórz link. Możesz też wpisać w przeglądarce adres z telefonu prowadzącego, razem z <b>http://</b> na początku.</p></section>
-    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. </p><p>Gdy muzyka się skończy i nikt się nie zgłosi, <b>każdy odpowiada sam</b> na swoim telefonie i ma na to 30 sekund. Wpisana nazwa daje 2 punkty. Można też wybrać <b>1 z 4 wykonawców</b> za 1 punkt: widzi ich tylko ta osoba. Każdy ma <b>2 takie podpowiedzi na całą grę</b>. Wynik pojawia się, gdy odpowiedzą wszyscy.</p><p>Gdy ktoś się zgłosi, pozostali mają blokadę, a ta osoba ma <b>30 sekund</b> na odpowiedź. Kto ma swój telefon, odpowiada i bierze podpowiedź tylko na nim. Jej odpowiedź i ocenę widać na wszystkich telefonach. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p></section>
+    <section class="pomoc"><h2>4. Gracie</h2><p>Prowadzący naciska „Zaczynamy” i obraca telefon ekranem do dołu. Może go trzymać w ręce albo położyć. Kto wie, naciska <b>„WIEM!”</b>, a prowadzący zamiast tego obraca telefon z powrotem. Muzyka milknie, a ta osoba wpisuje wykonawcę w swoim telefonie. Literówki i sama część nazwy też się liczą. Kto gra bez własnego telefonu, wpisuje odpowiedź na telefonie prowadzącym. </p><p>Gdy muzyka się skończy i nikt się nie zgłosi, <b>każdy odpowiada sam</b> na swoim telefonie i ma na to 30 sekund. Wpisana nazwa daje 2 punkty. Można też wybrać <b>1 z 4 wykonawców</b> za 1 punkt: widzi ich tylko ta osoba. Każdy ma <b>2 takie podpowiedzi na całą grę</b>. Wynik pojawia się, gdy odpowiedzą wszyscy.</p><p>Gdy ktoś się zgłosi, pozostali mają blokadę, a ta osoba ma <b>30 sekund</b> na odpowiedź. Kto ma swój telefon, odpowiada i bierze podpowiedź tylko na nim. Jej odpowiedź i ocenę widać na wszystkich telefonach. Po złej odpowiedzi jest jedna <b>dogrywka</b>: 5 sekund muzyki dla pozostałych. Gdy nikt się nie zgłosi, runda się kończy.</p><p>W „Zasadach” ustawisz, <b>po ilu sekundach</b> można się zgłosić i <b>od którego pudła</b> odejmować punkty.</p></section>
     <section class="pomoc"><h2>Telefon nie widzi gry?</h2><ul>
       <li>Sprawdź, czy oba telefony są w tej samej sieci.</li><li>Zeskanuj kod QR albo przepisz kod gry z telefonu prowadzącego.</li><li>Wyłącz VPN, jeśli go używasz.</li><li>Na telefonie prowadzącym gra musi być otwarta.</li></ul></section>
     <button class="glowny" id="rozumiem">Rozumiem</button>`);

@@ -40,7 +40,7 @@ button:disabled{opacity:.45}
 .kaf{position:relative;display:grid;align-content:center;justify-items:center;background:var(--karta);color:var(--tusz);border:3px solid var(--tusz);border-radius:12px;padding:5px 3px 4px;min-width:0;text-align:center}
 .kaf small{font-size:14px;font-weight:700;line-height:1.1;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .kaf b{font:800 40px/1 "sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}.kaf s{text-decoration:none;font-size:20px;opacity:.6}.kafle.duzo{gap:6px}.kafle.duzo b{font-size:32px}.kafle.duzo s,.kafle.cztery s{display:none}
-.kaf.zdobyl:not(.czeka){background:var(--miod);z-index:1}.zdobyte.czeka{opacity:0}
+.kaf.zdobyl:not(.czeka){background:var(--miod);z-index:1}.kaf.strata:not(.czeka) b{color:var(--czerwony)}.zeton.minus{background:var(--tusz);color:#fff;border-color:#fff;box-shadow:0 6px 0 #0006;font-size:34px}.zdobyte.czeka{opacity:0}
 .kaf.prow:not(.czeka)::before{content:"prowadzi";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--tusz);color:#fff;font-size:13px;font-weight:700;line-height:1;padding:4px 7px 5px;border-radius:6px 6px 0 0}
 .zeton{position:fixed;left:0;top:0;width:88px;height:88px;border-radius:50%;display:grid;place-items:center;background:var(--miod);color:var(--tusz);border:5px solid var(--tusz);box-shadow:0 6px 0 var(--tusz);font:800 42px/1 "sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;pointer-events:none;z-index:9;will-change:transform}
 .promienie{position:absolute;left:50%;bottom:104%;width:120px;transform:translateX(-50%);fill:none;stroke:var(--miod);stroke-width:6;stroke-linecap:round;pointer-events:none}
@@ -79,7 +79,7 @@ dialog{border:2px solid var(--linia);border-radius:16px;background:var(--papier)
 #lista{display:grid;gap:8px}.wiersz{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:7px 14px;line-height:1.3}.wiersz span{min-width:0}
 .wiersz small,.wiersz em{display:block;font-weight:400;font-size:14px;font-style:normal}.wiersz small{color:var(--szary)}.wiersz b{font-size:18px}.wiersz b,.wiersz em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.wiersz i{font-style:normal;font-size:28px;line-height:1}
 .linki{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:12px}#wersja p:empty{display:none}.link{border:0;background:none;text-decoration:underline;min-height:40px;padding:4px 0;font-size:15px}
-.ustaw .wyb:not(.trud){min-height:46px;padding:7px 12px}.ustaw .wyb.obs{padding:0 10px}.ustaw .ciasno{margin-top:8px}.ustaw .ciasno .wyb{padding:7px 2px}.trzy{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trzy .wyb.wyb{padding:7px 2px}
+.ustaw .wyb:not(.trud){min-height:46px;padding:7px 12px}.ustaw .wyb.obs{padding:0 10px}.ustaw .ciasno{margin-top:8px}.ustaw h3+.ciasno{margin-top:0}.ustaw .ciasno+.cichy{margin-top:6px;font-size:15px;line-height:1.3}.ustaw .ciasno .wyb{padding:7px 2px}.trzy{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trzy .wyb.wyb{padding:7px 2px}
 html{--tlo:var(--papier)}html.tusz{--tlo:var(--tusz)}html.czer{--tlo:var(--czerwony)}html.miod{--tlo:var(--miod)}html.mor{--tlo:var(--morski)}html.tusz,html.tusz body{background:var(--tusz);color:#fff}html.czer,html.czer body{background:var(--czerwony);color:#fff}html.miod,html.miod body{background:var(--miod)}html.mor,html.mor body{background:var(--morski);color:#fff}
 html:is(.tusz,.czer,.miod,.mor) button,html:is(.tusz,.czer,.miod,.mor) input{color:var(--tusz)}html:is(.tusz,.czer,.miod,.mor) .glowny{color:#fff}html:is(.tusz,.czer,.mor) main .cichy{color:inherit}html.mor .glowny{background:var(--miod);color:var(--tusz)}html:is(.tusz,.czer,.miod,.mor) button.wyniki,html:is(.tusz,.czer,.miod,.mor) .podkaf{color:inherit}html:is(.tusz,.czer,.miod,.mor) button:disabled{opacity:.6}
 .wielki{font:800 clamp(44px,17vw,84px)/1 "sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;overflow-wrap:anywhere;margin:6px 0}.wielki.zle{font-size:clamp(72px,28vw,130px)}.zloty{color:var(--miod)}.czerwony{color:var(--czerwony)}
@@ -101,9 +101,9 @@ button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 <main id="m"></main>
 <script>var PRZEGLADARKA = true;</script>
 <script src="utwory.js?v=2c967287"></script>
-<script src="siec.js?v=e67a075f"></script>
+<script src="siec.js?v=997bd5eb"></script>
 <script src="ocena.js?v=ce44cb3d"></script>
-<script src="gra.js?v=6a0ac651"></script>
-<script src="przegladarka.js?v=4e82a872"></script>
+<script src="gra.js?v=4a2a55f7"></script>
+<script src="przegladarka.js?v=ae980252"></script>
 </body>
 </html>
