@@ -113,7 +113,7 @@ function nadaj(koniec) {
     czas:g?.osobno && g.e === 'gra' ? Math.max(0, g.osobno.do - performance.now()) : g?.e === 'gra' && g.limit && odpowiada() !== undefined ? Math.max(0, g.limit.do - performance.now()) : undefined, zle:g?.e === 'zle' ? g.zle : undefined,
     podp:g?.hint && g.e === 'gra' ? g.hint : undefined, dla:g?.hint && g.czyj !== undefined ? g.gracze[g.czyj].n : undefined,
     mozna:moznaPodp() || undefined, zost:g?.e === 'gra' && !g.hint && odpowiada() !== undefined ? zostaloPodp(odpowiada()) : undefined,
-    odp:g?.e === 'odp' ? {kto:g.u.wykonawca, co:`„${g.u.tytul}”, ${g.u.rok}`, razem:!!g.osobno, pkt:Object.entries(g.punkty).filter(x => x[1] > 0).map(([i, p]) => [g.gracze[i].n, p]), lista:listaOdpowiedzi()} : undefined,
+    odp:g?.e === 'odp' ? {kto:g.u.wykonawca, co:opisUtworu(g.u), razem:!!g.osobno, pkt:Object.entries(g.punkty).filter(x => x[1] > 0).map(([i, p]) => [g.gracze[i].n, p]), lista:listaOdpowiedzi()} : undefined,
     kary:g && Object.values(g.punkty || {}).some(p => p < 0) ? Object.entries(g.punkty).filter(x => x[1] < 0).map(([i, p]) => [g.gracze[i].n, p]) : undefined,
     w:g ? g.gracze.map((x, i) => [x.n, punktow(x, i)]) : ust.gracze.filter(x => x.trim()).map(x => [x, 0])};
   polec({co:'wszyscy', tekst:JSON.stringify(w)});

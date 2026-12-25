@@ -41,9 +41,12 @@ function czescNazwy(w, n, dokladnie = false) {
   const zostalo = [...n];
   return w.every(x => { const i = zostalo.findIndex(y => dokladnie ? x === y : odleglosc(x, y) <= (x.length < 6 ? 1 : 2)); if (i < 0) return false; zostalo.splice(i, 1); return true; });
 }
+// Skróty i potoczne nazwy, których nie da się wyprowadzić z pisowni.
+const POTOCZNIE = {'Kabaret Starszych Panów':['Starsi Panowie', 'Przybora', 'Wasowski', 'Przybora i Wasowski', 'Wasowski i Przybora'], 'Creedence Clearwater Revival':['CCR'], 'Paktofonika':['PFK'], 'Red Hot Chili Peppers':['RHCP']};
 let wykonawcyLista;
 function dobraOdpowiedz(wpis, wykonawca) {
   const w = slowa(wpis); if (!w.length) return false;
+  if (POTOCZNIE[wykonawca]?.some(x => uprosc(x) === uprosc(wpis))) return true;
   wykonawcyLista ??= [...new Set([...UTWORY.map(u => u.wykonawca), ...TE_SAME.flat()])].map(n => ({n, c:czlony(n).map(slowa), o:osoby(n)}));
   const cel = czlony(wykonawca).map(slowa), swoi = osoby(wykonawca);
   const inni = wykonawcyLista.filter(x => x.n !== wykonawca && ![...x.o].some(o => swoi.has(o)));

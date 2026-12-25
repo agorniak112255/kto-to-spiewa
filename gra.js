@@ -1,5 +1,5 @@
 'use strict';
-const GATUNKI = {rock:'Rock', pop:'Pop', metal:'Metal', dance:'Disco i dance', swieta:'Świąteczne'};
+const GATUNKI = {rock:'Rock', pop:'Pop', metal:'Metal', dance:'Disco i dance', retro:'Rock’n’roll i lata 50.–60.', film:'Filmy i seriale', swieta:'Świąteczne'};
 const MIESZANKI = [100, 80, 60, 50, 40, 20, 0];   // procent polskich utworów
 const DEKADY = [[0,'do 1979'],[1980,'lata 80.'],[1990,'lata 90.'],[2000,'2000–2009'],[2010,'2010–2019'],[2020,'od 2020']];
 const TRUD = {
@@ -28,9 +28,12 @@ const minSlu = (z, t = TRUD[ust.trud]) => Math.min(z.minS, t.s - 2);
 let gra = null, krok = 0, odtw = null;   // krok rośnie przy każdej zmianie ekranu i unieważnia stare zegary
 
 // ---------- wybór utworów ----------
+// Dwa gatunki biorą też utwory z pozostałych: stare przeboje poznajemy po roku (niezależnie od wybranych lat), filmowe po polu „film”.
+const jestRetro = u => ust.gatunki.includes('retro') && u.rok >= 1950 && u.rok < 1970 && u.gatunek !== 'swieta', jestFilm = u => ust.gatunki.includes('film') && !!u.film;
+const opisUtworu = u => `„${u.tytul}”, ${u.rok}${u.film ? `. Znane z: ${u.film}` : ''}`;
 function pasujace() {
   const zle = pamiec.get('zepsute', []);
-  const baza = UTWORY.filter(u => ust.gatunki.includes(u.gatunek) && ust.dekady.includes(dekada(u.rok)) && !zle.includes(u.id));
+  const baza = UTWORY.filter(u => (jestRetro(u) || ust.dekady.includes(dekada(u.rok)) && (ust.gatunki.includes(u.gatunek) || jestFilm(u))) && !zle.includes(u.id));
   const wpoz = baza.filter(u => TRUD[ust.trud].poz.includes(u.poziom));
   return {baza, wpoz};
 }
@@ -41,9 +44,9 @@ function ulozKolejke() {
   // najpierw niegrane z właściwego poziomu, potem niegrane z innych, na końcu najdawniej grane
   const kiedy = new Map(grane.map((id, i) => [id, i])), pasuje = new Set(wpoz);
   const waga = u => (kiedy.has(u.id) ? 10 + kiedy.get(u.id) : 0) + (pasuje.has(u) ? 0 : 1);
-  // Równe szanse dekad: wśród niegranych utworów na przemian po jednym z każdej zaznaczonej dekady.
+  // Równe szanse: wśród niegranych utworów na przemian po jednym z każdej zaznaczonej dekady, a także ze starych przebojów i z filmowych.
   const ktory = new Map(), licz = {};
-  for (const u of tasuj(baza)) { const k = `${!!u.pl} ${waga(u)} ${dekada(u.rok)}`; ktory.set(u, kiedy.has(u.id) ? 0 : licz[k] = (licz[k] || 0) + 1); }
+  for (const u of tasuj(baza)) { const k = `${!!u.pl} ${waga(u)} ${jestRetro(u) ? 'retro' : jestFilm(u) ? 'film' : dekada(u.rok)}`; ktory.set(u, kiedy.has(u.id) ? 0 : licz[k] = (licz[k] || 0) + 1); }
   const lista = tasuj(baza).sort((a, b) => waga(a) - waga(b) || ktory.get(a) - ktory.get(b));
   const wynik = [], powtorki = [], wyk = new Set();
   for (const u of lista) (wyk.has(u.wykonawca) ? powtorki : (wyk.add(u.wykonawca), wynik)).push(u);
@@ -67,18 +70,22 @@ const TE_SAME = [['Kult', 'Kazik', 'Kazik na Żywo', 'KNŻ', 'Yugoton', 'Yugopol
   ['Maanam', 'Kora', 'Püdelsi'], ['Hey', 'Nosowska', 'Katarzyna Nosowska'], ['Wilki', 'Robert Gawliński'], ['Varius Manx', 'Anita Lipnicka', 'Kasia Stankiewicz'], ['Łzy', 'Ania Wyszkoni'],
   ['Chylińska', 'Agnieszka Chylińska', 'O.N.A.', 'ONA'], ['Republika', 'Obywatel G.C.', 'Grzegorz Ciechowski'], ['Myslovitz', 'Artur Rojek', 'Lenny Valentino'], ['Piersi', 'Paweł Kukiz'],
   ['De Mono', 'Andrzej Krzywy'], ['Brathanki', 'Halina Mlynkova'], ['Ich Troje', 'Michał Wiśniewski'], ['Blue Café', 'Tatiana Okupnik'], ['Feel', 'Piotr Kupicha'], ['Goya', 'Magda Wójcik'],
-  ['Queen', 'Freddie Mercury'], ['The Beatles', 'John Lennon', 'Paul McCartney', 'George Harrison'], ['The Police', 'Sting'], ['Genesis', 'Phil Collins', 'Peter Gabriel'], ['Wham!', 'George Michael'],
+  ['Queen', 'Freddie Mercury'], ['The Beatles', 'John Lennon', 'Paul McCartney', 'George Harrison', 'Ringo Starr', 'Wings'], ['The Police', 'Sting'], ['Genesis', 'Phil Collins', 'Peter Gabriel'], ['Wham!', 'George Michael'],
   ['Eurythmics', 'Annie Lennox'], ['Black Sabbath', 'Ozzy Osbourne', 'Dio'], ['Rainbow', 'Dio', 'Deep Purple'], ['Soundgarden', 'Audioslave', 'Chris Cornell', 'Temple of the Dog'], ['No Doubt', 'Gwen Stefani'],
   ['Black Eyed Peas', 'Fergie', 'will.i.am'], ['Take That', 'Robbie Williams'], ['NSYNC', 'Justin Timberlake'], ["Destiny's Child", 'Beyoncé'], ['Fugees', 'Lauryn Hill'], ['Slipknot', 'Stone Sour'],
   ['One Direction', 'Harry Styles', 'Zayn'], ['Boyzone', 'Ronan Keating'], ['Velvet Underground', 'Lou Reed'], ['Guns N\' Roses', 'Velvet Revolver'], ['Nirvana', 'Foo Fighters'], ['Joy Division', 'New Order'],
-  ['Smokie', 'Chris Norman'], ['White Zombie', 'Rob Zombie'], ['Yazoo', 'Erasure'], ['The Jackson 5', 'Michael Jackson'], ['Culture Club', 'Boy George'], ['O-Zone', 'Haiducii']];
+  ['Smokie', 'Chris Norman'], ['White Zombie', 'Rob Zombie'], ['Yazoo', 'Erasure'], ['The Jackson 5', 'Michael Jackson'], ['Culture Club', 'Boy George'], ['O-Zone', 'Haiducii'],
+  ['Nickelback', 'Chad Kroeger'], ['Eagles', 'Glenn Frey', 'Don Henley'], ['Chicago', 'Peter Cetera'], ['The Four Seasons', 'Frankie Valli'], ['Survivor', 'Jimi Jamison'], ['Spice Girls', 'Geri Halliwell'], ['LemON', 'Igor Herbut'],
+  ['Lombard', 'Małgorzata Ostrowska'], ['Bracia', 'Piotr Cugowski'], ['Mafia', 'Andrzej Piaseczny'], ['Jonas Brothers', 'Joe Jonas'], ['The Supremes', 'Diana Ross'], ['Czerwone Gitary', 'Seweryn Krajewski', 'Krzysztof Klenczon'],
+  ['Czerwono-Czarni', 'Karin Stanek', 'Kasia Sobczyk', 'Helena Majdaniec', 'Toni Keczer'], ['Niebiesko-Czarni', 'Czesław Niemen', 'Ada Rusowicz', 'Wojciech Korda'], ['Kabaret Starszych Panów', 'Wiesław Michnikowski', 'Kalina Jędrusik', 'Bohdan Łazuka', 'Edmund Fetting']];
 const osoby = w => { const c = w.split(/ (?:&|i|feat\.|ft\.|x|\+) |, /); return new Set([...c, ...TE_SAME.filter(g => g.some(x => c.includes(x))).flat()]); };
 function opcje(u) {
   const ocena = x => (!x.pl === !u.pl ? 8 : 0) + (x.gatunek === u.gatunek ? 6 : 0) + (x.glos === u.glos ? 3 : 0) - Math.abs(x.rok - u.rok) / 5;
   const swoi = osoby(u.wykonawca), wyk = new Map();
   for (const x of UTWORY) { const o = ocena(x); if (!(wyk.get(x.wykonawca) >= o)) wyk.set(x.wykonawca, o); }
   const ten = uprosc(u.wykonawca);   // „happysad” i „Happysad” to jeden zespół
-  const kand = [...wyk].filter(([w]) => uprosc(w) !== ten && ![...osoby(w)].some(o => swoi.has(o))).map(([w, o]) => [w, o + Math.random() * 4]).sort((a, b) => b[1] - a[1]);
+  const taSama = new Set(UTWORY.filter(x => x.tytul[0] === u.tytul[0] && uprosc(x.tytul) === uprosc(u.tytul)).map(x => x.wykonawca));   // tę samą piosenkę nagrał też ktoś inny: nie może być „złą” odpowiedzią
+  const kand = [...wyk].filter(([w]) => uprosc(w) !== ten && !taSama.has(w) && ![...osoby(w)].some(o => swoi.has(o))).map(([w, o]) => [w, o + Math.random() * 4]).sort((a, b) => b[1] - a[1]);
   return tasuj([u.wykonawca, ...kand.slice(0, 3).map(x => x[0])]);
 }
 
@@ -158,7 +165,7 @@ function wiersze() {
   const g = ust.gatunki.map(k => GATUNKI[k]), imiona = ust.gracze.map((x, i) => x.trim() || `Gracz ${i + 1}`);
   const lata = DEKADY.filter(d => ust.dekady.includes(d[0])).map(d => d[1]), mieszanka = ust.pl === 100 ? 'tylko polskie' : ust.pl === 0 ? 'tylko zagraniczne' : `${ust.pl}/${100 - ust.pl}`;
   const w = {
-    muzyka: ['Muzyka', g.join(', ') || 'Nie wybrano gatunku', `${mieszanka}, ${lata.length === DEKADY.length ? 'wszystkie lata' : lata.join(', ') || 'nie wybrano lat'}`],
+    muzyka: ['Muzyka', g.join(', ') || 'Nie wybrano gatunku', `${mieszanka}, ${ust.gatunki.join() === 'retro' ? 'lata 50.–60.' : lata.length === DEKADY.length ? 'wszystkie lata' : lata.join(', ') || 'nie wybrano lat'}`],
     trudnosc: ['Trudność', TRUD[ust.trud].n, TRUD[ust.trud].opis],
     zasady: ['Zasady', ust.tryb === 'kto' ? `Kto pierwszy, ${ust.rundy} rund` : `Po kolei, ${naOsobe()} rundy na osobę`, ust.tryb === 'kto' ? [ust.minS && `„WIEM!” po ${minSlu(ust)} s`, ust.karaOd && `od ${ust.karaOd}. pudła −${lp(ust.kara)} pkt`].filter(Boolean).join(', ') || 'Po złej odpowiedzi 5 sekund dogrywki' : ust.przejecie ? 'Pytanie można przejąć w 5 sekund' : ''],
     gracze: ['Gracze', imiona.join(', '), ust.obs === null || !imiona[ust.obs] ? '' : `Obsługuje ${imiona[ust.obs]}, ${ust.ukryj ? 'nie widzi utworu' : 'widzi utwór'}`],
@@ -758,7 +765,7 @@ function ekranWynikOsobno() {
   gra.e = 'odp'; gra.akt = false; licz(); o.trafni.size ? (pip(660, .12), setTimeout(() => pip(990, .25), 130)) : pip(220, .45);
   const wiersze = () => wsz.sort((a, b) => (gra.punkty[b] || 0) - (gra.punkty[a] || 0) || a - b).map(i => `<li${gra.punkty[i] > 0 ? ' class="ma"' : ''}><span>${imie(i)}: ${o.odp[i] === '—' ? 'bez odpowiedzi' : esc(o.odp[i]) + (o.hinty[i] ? ' (1 z 4)' : '')}</span><b>${gra.punkty[i] ? znak(gra.punkty[i]) : '✗'}</b></li>`).join('');
   pokaz(`${pasek()}<div class="srodek centr ciasny razem${wsz.length > 4 ? ' tlok' : ''}" role="status">${o.trafni.size ? '<div class="wielki">DOBRZE</div>' : '<h2>Nikt nie zgadł</h2>'}<p class="wiekszy">To śpiewa</p>
-    <h2 class="podany${o.trafni.size ? '' : ' czerwony'}">${esc(u.wykonawca)}</h2><p class="wiekszy">„${esc(u.tytul)}”, ${u.rok}</p><div id="wybor"><ul class="rzedy${wsz.length > 4 ? ' gesto' : ''}">${wiersze()}</ul></div></div>
+    <h2 class="podany${o.trafni.size ? '' : ' czerwony'}">${esc(u.wykonawca)}</h2><p class="wiekszy">${esc(opisUtworu(u))}</p><div id="wybor"><ul class="rzedy${wsz.length > 4 ? ' gesto' : ''}">${wiersze()}</ul></div></div>
     ${stopkaOdp(false, '<button id="popraw">Popraw ocenę</button>')}`, o.trafni.size ? 'mor' : '');
   klik('#popraw', p => {
     p.remove(); const opis = i => `${znak(gra.punkty[i] || 0)} pkt`;
@@ -840,7 +847,7 @@ function ekranOdpowiedzTypy() {
   const wynik = `<div class="info wynik"><h2>${l.length ? 'Dobrze!' : Object.keys(gra.typy).length ? 'Niestety, nie.' : 'Nikt nie odpowiedział.'}</h2><p class="zdobyte"><b>${kto}</b></p>
     <ul>${gra.gracze.map((g, i) => `<li>${imie(i)}: ${gra.typy[i] ? `${trafili.has(i) ? '✓' : '✗'} ${esc(gra.hint[gra.typy[i].o])}` : 'bez odpowiedzi'}</li>`).join('')}</ul></div><button id="popraw">Popraw ocenę</button>`;
   pokaz(`${pasek()}
-    <div class="karta"><h2>${esc(u.wykonawca)}</h2><p>${esc(u.tytul)}, ${u.rok}</p></div>
+    <div class="karta"><h2>${esc(u.wykonawca)}</h2><p>${esc(opisUtworu(u))}</p></div>
     <section id="wybor">${wynik}</section>
     ${stopkaOdp(false)}`);
   klik('#popraw', () => {
@@ -858,7 +865,7 @@ function ekranFinal(i, pkt, popraw) {
   const u = gra.u, x = gra.wpisy[i], zle = gra.kol.filter(j => j !== i && gra.wpisy[j]);
   const lista = zle.map(j => `<li>${imie(j)}: ${gra.wpisy[j] === '—' ? 'nie wie' : `✗ ${esc(gra.wpisy[j])}`}${gra.punkty[j] < 0 ? `, <b>${znak(gra.punkty[j])} pkt</b>` : ''}</li>`).join('');
   pokaz(`${pasek()}<div class="srodek centr ciasny" role="status">${i >= 0 ? `<div class="wielki">DOBRZE</div><p class="wiekszy">${imie(i)} odpowiada:${x && x !== '—' && uprosc(x) !== uprosc(u.wykonawca) ? ` ${esc(x)}` : ''}</p>` : '<h2>Nikt nie zgadł</h2><p class="wiekszy">To śpiewa</p>'}
-    <h2 class="podany${i >= 0 ? '' : ' czerwony'}">${esc(u.wykonawca)}</h2><p class="wiekszy">„${esc(u.tytul)}”, ${u.rok}</p>
+    <h2 class="podany${i >= 0 ? '' : ' czerwony'}">${esc(u.wykonawca)}</h2><p class="wiekszy">${esc(opisUtworu(u))}</p>
     ${i >= 0 ? `<h2 class="zloty zdobyte">${imie(i)}: +${pkt} pkt</h2>${zle.filter(j => gra.punkty[j] < 0).map(j => `<p class="wiekszy">${imie(j)}: ${znak(gra.punkty[j])} pkt</p>`).join('')}` : lista ? `<ul class="bledy">${lista}</ul>` : ''}</div>
     ${stopkaOdp(false, '<button id="popraw">Popraw ocenę</button>')}`, i >= 0 ? 'mor' : '');
   klik('#popraw', popraw); podepnijSluchaj(); pokazPunkty(); klik('#dalej', () => { dolicz(); nastepna(); }); klik('#wyjdz', wyjdz); nadaj();
@@ -884,7 +891,7 @@ function ekranOdpowiedz() {
     : `<div class="info wynik"><h2>Niestety, nie.</h2><ul>${wpisy(wpisali)}</ul></div>` + (gra.gracze.length > wpisali.length
       ? `<h3 style="margin-top:18px">Czy ktoś inny zgadł na głos? (+1 pkt)</h3><div class="opcje"><div class="troje">${reszta.filter(i => !gra.wpisy[i]).map(i => b(i, imie(i))).join('')}</div>${b(-1, 'Nikt')}</div>` : '') + '<button id="popraw" style="margin-top:11px">Popraw ocenę</button>';
   const zwykly = co => pokaz(`${pasek()}
-    <div class="karta"><h2>${esc(u.wykonawca)}</h2><p>${esc(u.tytul)}, ${u.rok}</p></div>
+    <div class="karta"><h2>${esc(u.wykonawca)}</h2><p>${esc(opisUtworu(u))}</p></div>
     <section id="wybor">${co}</section>
     ${stopkaOdp(gra.kto === null)}`);
   if (gra.tryb === 'kto' && gra.kto !== null) return ekranFinal(gra.kto, gra.kto >= 0 ? pkt(gra.kto) : 0, () => { zwykly(pelny); podepnijWybor(); });
